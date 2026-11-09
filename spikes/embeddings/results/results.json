@@ -1,0 +1,1610 @@
+{
+ "tfidf": {
+  "posts": {
+   "p001": {
+    "topic": "examenes",
+    "hard": false,
+    "nn": false,
+    "p5": 0.2,
+    "p10": 0.1,
+    "noise10": 0.2
+   },
+   "p002": {
+    "topic": "examenes",
+    "hard": false,
+    "nn": true,
+    "p5": 0.4,
+    "p10": 0.4,
+    "noise10": 0.1
+   },
+   "p003": {
+    "topic": "examenes",
+    "hard": false,
+    "nn": false,
+    "p5": 0.2,
+    "p10": 0.1,
+    "noise10": 0.1
+   },
+   "p004": {
+    "topic": "examenes",
+    "hard": false,
+    "nn": false,
+    "p5": 0.0,
+    "p10": 0.0,
+    "noise10": 0.0
+   },
+   "p005": {
+    "topic": "examenes",
+    "hard": false,
+    "nn": false,
+    "p5": 0.4,
+    "p10": 0.4,
+    "noise10": 0.0
+   },
+   "p006": {
+    "topic": "examenes",
+    "hard": false,
+    "nn": false,
+    "p5": 0.2,
+    "p10": 0.1,
+    "noise10": 0.0
+   },
+   "p007": {
+    "topic": "examenes",
+    "hard": false,
+    "nn": false,
+    "p5": 0.0,
+    "p10": 0.1,
+    "noise10": 0.1
+   },
+   "p008": {
+    "topic": "examenes",
+    "hard": false,
+    "nn": true,
+    "p5": 0.4,
+    "p10": 0.2,
+    "noise10": 0.0
+   },
+   "p009": {
+    "topic": "examenes",
+    "hard": false,
+    "nn": true,
+    "p5": 0.4,
+    "p10": 0.2,
+    "noise10": 0.0
+   },
+   "p010": {
+    "topic": "examenes",
+    "hard": false,
+    "nn": true,
+    "p5": 0.6,
+    "p10": 0.5,
+    "noise10": 0.0
+   },
+   "p011": {
+    "topic": "inscripcion_tramites",
+    "hard": false,
+    "nn": true,
+    "p5": 0.2,
+    "p10": 0.4,
+    "noise10": 0.1
+   },
+   "p012": {
+    "topic": "inscripcion_tramites",
+    "hard": false,
+    "nn": true,
+    "p5": 0.6,
+    "p10": 0.4,
+    "noise10": 0.0
+   },
+   "p013": {
+    "topic": "inscripcion_tramites",
+    "hard": false,
+    "nn": false,
+    "p5": 0.6,
+    "p10": 0.4,
+    "noise10": 0.0
+   },
+   "p014": {
+    "topic": "inscripcion_tramites",
+    "hard": false,
+    "nn": false,
+    "p5": 0.4,
+    "p10": 0.2,
+    "noise10": 0.0
+   },
+   "p015": {
+    "topic": "inscripcion_tramites",
+    "hard": false,
+    "nn": false,
+    "p5": 0.2,
+    "p10": 0.3,
+    "noise10": 0.0
+   },
+   "p016": {
+    "topic": "inscripcion_tramites",
+    "hard": false,
+    "nn": false,
+    "p5": 0.2,
+    "p10": 0.1,
+    "noise10": 0.0
+   },
+   "p017": {
+    "topic": "inscripcion_tramites",
+    "hard": false,
+    "nn": false,
+    "p5": 0.4,
+    "p10": 0.3,
+    "noise10": 0.0
+   },
+   "p018": {
+    "topic": "inscripcion_tramites",
+    "hard": false,
+    "nn": false,
+    "p5": 0.0,
+    "p10": 0.1,
+    "noise10": 0.0
+   },
+   "p019": {
+    "topic": "inscripcion_tramites",
+    "hard": false,
+    "nn": true,
+    "p5": 0.8,
+    "p10": 0.6,
+    "noise10": 0.1
+   },
+   "p020": {
+    "topic": "inscripcion_tramites",
+    "hard": false,
+    "nn": true,
+    "p5": 0.8,
+    "p10": 0.5,
+    "noise10": 0.0
+   },
+   "p021": {
+    "topic": "transporte_sedes",
+    "hard": false,
+    "nn": false,
+    "p5": 0.2,
+    "p10": 0.2,
+    "noise10": 0.0
+   },
+   "p022": {
+    "topic": "transporte_sedes",
+    "hard": false,
+    "nn": true,
+    "p5": 0.6,
+    "p10": 0.3,
+    "noise10": 0.0
+   },
+   "p023": {
+    "topic": "transporte_sedes",
+    "hard": false,
+    "nn": false,
+    "p5": 0.0,
+    "p10": 0.0,
+    "noise10": 0.0
+   },
+   "p024": {
+    "topic": "transporte_sedes",
+    "hard": false,
+    "nn": true,
+    "p5": 0.2,
+    "p10": 0.3,
+    "noise10": 0.0
+   },
+   "p025": {
+    "topic": "transporte_sedes",
+    "hard": false,
+    "nn": false,
+    "p5": 0.2,
+    "p10": 0.2,
+    "noise10": 0.0
+   },
+   "p026": {
+    "topic": "transporte_sedes",
+    "hard": false,
+    "nn": false,
+    "p5": 0.0,
+    "p10": 0.0,
+    "noise10": 0.0
+   },
+   "p027": {
+    "topic": "transporte_sedes",
+    "hard": false,
+    "nn": false,
+    "p5": 0.2,
+    "p10": 0.3,
+    "noise10": 0.1
+   },
+   "p028": {
+    "topic": "transporte_sedes",
+    "hard": false,
+    "nn": true,
+    "p5": 0.2,
+    "p10": 0.3,
+    "noise10": 0.0
+   },
+   "p029": {
+    "topic": "transporte_sedes",
+    "hard": false,
+    "nn": true,
+    "p5": 0.4,
+    "p10": 0.3,
+    "noise10": 0.1
+   },
+   "p030": {
+    "topic": "transporte_sedes",
+    "hard": false,
+    "nn": true,
+    "p5": 0.6,
+    "p10": 0.6,
+    "noise10": 0.0
+   },
+   "p031": {
+    "topic": "comida",
+    "hard": false,
+    "nn": false,
+    "p5": 0.0,
+    "p10": 0.2,
+    "noise10": 0.2
+   },
+   "p032": {
+    "topic": "comida",
+    "hard": false,
+    "nn": false,
+    "p5": 0.4,
+    "p10": 0.3,
+    "noise10": 0.0
+   },
+   "p033": {
+    "topic": "comida",
+    "hard": false,
+    "nn": false,
+    "p5": 0.0,
+    "p10": 0.1,
+    "noise10": 0.0
+   },
+   "p034": {
+    "topic": "comida",
+    "hard": false,
+    "nn": false,
+    "p5": 0.0,
+    "p10": 0.0,
+    "noise10": 0.1
+   },
+   "p035": {
+    "topic": "comida",
+    "hard": false,
+    "nn": true,
+    "p5": 0.2,
+    "p10": 0.2,
+    "noise10": 0.1
+   },
+   "p036": {
+    "topic": "comida",
+    "hard": false,
+    "nn": false,
+    "p5": 0.0,
+    "p10": 0.0,
+    "noise10": 0.1
+   },
+   "p037": {
+    "topic": "comida",
+    "hard": false,
+    "nn": false,
+    "p5": 0.0,
+    "p10": 0.0,
+    "noise10": 0.0
+   },
+   "p038": {
+    "topic": "comida",
+    "hard": false,
+    "nn": false,
+    "p5": 0.0,
+    "p10": 0.0,
+    "noise10": 0.2
+   },
+   "p039": {
+    "topic": "comida",
+    "hard": false,
+    "nn": false,
+    "p5": 0.4,
+    "p10": 0.4,
+    "noise10": 0.0
+   },
+   "p040": {
+    "topic": "comida",
+    "hard": false,
+    "nn": true,
+    "p5": 0.8,
+    "p10": 0.5,
+    "noise10": 0.0
+   },
+   "p041": {
+    "topic": "deportes",
+    "hard": false,
+    "nn": false,
+    "p5": 0.4,
+    "p10": 0.2,
+    "noise10": 0.2
+   },
+   "p042": {
+    "topic": "deportes",
+    "hard": false,
+    "nn": false,
+    "p5": 0.0,
+    "p10": 0.0,
+    "noise10": 0.1
+   },
+   "p043": {
+    "topic": "deportes",
+    "hard": false,
+    "nn": false,
+    "p5": 0.0,
+    "p10": 0.0,
+    "noise10": 0.0
+   },
+   "p044": {
+    "topic": "deportes",
+    "hard": false,
+    "nn": false,
+    "p5": 0.4,
+    "p10": 0.4,
+    "noise10": 0.1
+   },
+   "p045": {
+    "topic": "deportes",
+    "hard": false,
+    "nn": false,
+    "p5": 0.0,
+    "p10": 0.0,
+    "noise10": 0.1
+   },
+   "p046": {
+    "topic": "deportes",
+    "hard": false,
+    "nn": false,
+    "p5": 0.0,
+    "p10": 0.1,
+    "noise10": 0.0
+   },
+   "p047": {
+    "topic": "deportes",
+    "hard": false,
+    "nn": false,
+    "p5": 0.0,
+    "p10": 0.0,
+    "noise10": 0.1
+   },
+   "p048": {
+    "topic": "deportes",
+    "hard": false,
+    "nn": false,
+    "p5": 0.2,
+    "p10": 0.1,
+    "noise10": 0.0
+   },
+   "p049": {
+    "topic": "deportes",
+    "hard": false,
+    "nn": true,
+    "p5": 0.6,
+    "p10": 0.5,
+    "noise10": 0.0
+   },
+   "p050": {
+    "topic": "deportes",
+    "hard": false,
+    "nn": true,
+    "p5": 0.6,
+    "p10": 0.3,
+    "noise10": 0.0
+   },
+   "p051": {
+    "topic": "eventos",
+    "hard": false,
+    "nn": false,
+    "p5": 0.2,
+    "p10": 0.3,
+    "noise10": 0.0
+   },
+   "p052": {
+    "topic": "eventos",
+    "hard": false,
+    "nn": false,
+    "p5": 0.4,
+    "p10": 0.3,
+    "noise10": 0.0
+   },
+   "p053": {
+    "topic": "eventos",
+    "hard": false,
+    "nn": false,
+    "p5": 0.2,
+    "p10": 0.3,
+    "noise10": 0.1
+   },
+   "p054": {
+    "topic": "eventos",
+    "hard": false,
+    "nn": true,
+    "p5": 0.4,
+    "p10": 0.3,
+    "noise10": 0.3
+   },
+   "p055": {
+    "topic": "eventos",
+    "hard": false,
+    "nn": false,
+    "p5": 0.0,
+    "p10": 0.1,
+    "noise10": 0.0
+   },
+   "p056": {
+    "topic": "eventos",
+    "hard": false,
+    "nn": false,
+    "p5": 0.0,
+    "p10": 0.1,
+    "noise10": 0.0
+   },
+   "p057": {
+    "topic": "eventos",
+    "hard": false,
+    "nn": false,
+    "p5": 0.0,
+    "p10": 0.0,
+    "noise10": 0.1
+   },
+   "p058": {
+    "topic": "eventos",
+    "hard": false,
+    "nn": true,
+    "p5": 0.4,
+    "p10": 0.3,
+    "noise10": 0.0
+   },
+   "p059": {
+    "topic": "eventos",
+    "hard": false,
+    "nn": false,
+    "p5": 0.6,
+    "p10": 0.4,
+    "noise10": 0.0
+   },
+   "p060": {
+    "topic": "eventos",
+    "hard": false,
+    "nn": false,
+    "p5": 0.2,
+    "p10": 0.1,
+    "noise10": 0.1
+   },
+   "p061": {
+    "topic": "trabajo_pasantias",
+    "hard": false,
+    "nn": false,
+    "p5": 0.2,
+    "p10": 0.3,
+    "noise10": 0.1
+   },
+   "p062": {
+    "topic": "trabajo_pasantias",
+    "hard": false,
+    "nn": false,
+    "p5": 0.2,
+    "p10": 0.3,
+    "noise10": 0.0
+   },
+   "p063": {
+    "topic": "trabajo_pasantias",
+    "hard": false,
+    "nn": true,
+    "p5": 0.4,
+    "p10": 0.2,
+    "noise10": 0.1
+   },
+   "p064": {
+    "topic": "trabajo_pasantias",
+    "hard": false,
+    "nn": false,
+    "p5": 0.0,
+    "p10": 0.2,
+    "noise10": 0.2
+   },
+   "p065": {
+    "topic": "trabajo_pasantias",
+    "hard": false,
+    "nn": false,
+    "p5": 0.6,
+    "p10": 0.3,
+    "noise10": 0.1
+   },
+   "p066": {
+    "topic": "trabajo_pasantias",
+    "hard": false,
+    "nn": true,
+    "p5": 0.4,
+    "p10": 0.3,
+    "noise10": 0.0
+   },
+   "p067": {
+    "topic": "trabajo_pasantias",
+    "hard": false,
+    "nn": false,
+    "p5": 0.4,
+    "p10": 0.2,
+    "noise10": 0.1
+   },
+   "p068": {
+    "topic": "trabajo_pasantias",
+    "hard": false,
+    "nn": false,
+    "p5": 0.2,
+    "p10": 0.1,
+    "noise10": 0.1
+   },
+   "p069": {
+    "topic": "trabajo_pasantias",
+    "hard": false,
+    "nn": true,
+    "p5": 0.4,
+    "p10": 0.4,
+    "noise10": 0.0
+   },
+   "p070": {
+    "topic": "trabajo_pasantias",
+    "hard": false,
+    "nn": false,
+    "p5": 0.4,
+    "p10": 0.4,
+    "noise10": 0.1
+   },
+   "p071": {
+    "topic": "programacion",
+    "hard": false,
+    "nn": true,
+    "p5": 0.4,
+    "p10": 0.2,
+    "noise10": 0.1
+   },
+   "p072": {
+    "topic": "programacion",
+    "hard": false,
+    "nn": true,
+    "p5": 0.4,
+    "p10": 0.3,
+    "noise10": 0.0
+   },
+   "p073": {
+    "topic": "programacion",
+    "hard": false,
+    "nn": false,
+    "p5": 0.0,
+    "p10": 0.0,
+    "noise10": 0.1
+   },
+   "p074": {
+    "topic": "programacion",
+    "hard": false,
+    "nn": false,
+    "p5": 0.2,
+    "p10": 0.2,
+    "noise10": 0.0
+   },
+   "p075": {
+    "topic": "programacion",
+    "hard": false,
+    "nn": false,
+    "p5": 0.0,
+    "p10": 0.0,
+    "noise10": 0.1
+   },
+   "p076": {
+    "topic": "programacion",
+    "hard": false,
+    "nn": false,
+    "p5": 0.2,
+    "p10": 0.2,
+    "noise10": 0.0
+   },
+   "p077": {
+    "topic": "programacion",
+    "hard": false,
+    "nn": true,
+    "p5": 0.2,
+    "p10": 0.3,
+    "noise10": 0.1
+   },
+   "p078": {
+    "topic": "programacion",
+    "hard": false,
+    "nn": false,
+    "p5": 0.0,
+    "p10": 0.0,
+    "noise10": 0.2
+   },
+   "p079": {
+    "topic": "programacion",
+    "hard": false,
+    "nn": true,
+    "p5": 0.4,
+    "p10": 0.4,
+    "noise10": 0.0
+   },
+   "p080": {
+    "topic": "programacion",
+    "hard": false,
+    "nn": true,
+    "p5": 0.2,
+    "p10": 0.2,
+    "noise10": 0.1
+   },
+   "p081": {
+    "topic": "vivienda",
+    "hard": false,
+    "nn": true,
+    "p5": 0.4,
+    "p10": 0.2,
+    "noise10": 0.0
+   },
+   "p082": {
+    "topic": "vivienda",
+    "hard": false,
+    "nn": false,
+    "p5": 0.2,
+    "p10": 0.1,
+    "noise10": 0.0
+   },
+   "p083": {
+    "topic": "vivienda",
+    "hard": false,
+    "nn": true,
+    "p5": 0.2,
+    "p10": 0.1,
+    "noise10": 0.1
+   },
+   "p084": {
+    "topic": "vivienda",
+    "hard": false,
+    "nn": false,
+    "p5": 0.0,
+    "p10": 0.2,
+    "noise10": 0.1
+   },
+   "p085": {
+    "topic": "vivienda",
+    "hard": false,
+    "nn": false,
+    "p5": 0.2,
+    "p10": 0.2,
+    "noise10": 0.0
+   },
+   "p086": {
+    "topic": "vivienda",
+    "hard": false,
+    "nn": false,
+    "p5": 0.2,
+    "p10": 0.2,
+    "noise10": 0.2
+   },
+   "p087": {
+    "topic": "vivienda",
+    "hard": false,
+    "nn": false,
+    "p5": 0.2,
+    "p10": 0.1,
+    "noise10": 0.3
+   },
+   "p088": {
+    "topic": "vivienda",
+    "hard": false,
+    "nn": false,
+    "p5": 0.0,
+    "p10": 0.1,
+    "noise10": 0.1
+   },
+   "p089": {
+    "topic": "vivienda",
+    "hard": false,
+    "nn": true,
+    "p5": 0.4,
+    "p10": 0.4,
+    "noise10": 0.1
+   },
+   "p090": {
+    "topic": "vivienda",
+    "hard": false,
+    "nn": false,
+    "p5": 0.4,
+    "p10": 0.5,
+    "noise10": 0.1
+   },
+   "p091": {
+    "topic": "intercambios",
+    "hard": false,
+    "nn": false,
+    "p5": 0.0,
+    "p10": 0.0,
+    "noise10": 0.0
+   },
+   "p092": {
+    "topic": "intercambios",
+    "hard": false,
+    "nn": true,
+    "p5": 0.4,
+    "p10": 0.2,
+    "noise10": 0.1
+   },
+   "p093": {
+    "topic": "intercambios",
+    "hard": false,
+    "nn": true,
+    "p5": 0.4,
+    "p10": 0.3,
+    "noise10": 0.0
+   },
+   "p094": {
+    "topic": "intercambios",
+    "hard": false,
+    "nn": false,
+    "p5": 0.4,
+    "p10": 0.3,
+    "noise10": 0.1
+   },
+   "p095": {
+    "topic": "intercambios",
+    "hard": false,
+    "nn": false,
+    "p5": 0.0,
+    "p10": 0.0,
+    "noise10": 0.0
+   },
+   "p096": {
+    "topic": "intercambios",
+    "hard": false,
+    "nn": false,
+    "p5": 0.0,
+    "p10": 0.0,
+    "noise10": 0.1
+   },
+   "p097": {
+    "topic": "intercambios",
+    "hard": false,
+    "nn": false,
+    "p5": 0.4,
+    "p10": 0.3,
+    "noise10": 0.1
+   },
+   "p098": {
+    "topic": "intercambios",
+    "hard": false,
+    "nn": false,
+    "p5": 0.0,
+    "p10": 0.2,
+    "noise10": 0.0
+   },
+   "p099": {
+    "topic": "intercambios",
+    "hard": false,
+    "nn": true,
+    "p5": 0.4,
+    "p10": 0.5,
+    "noise10": 0.1
+   },
+   "p100": {
+    "topic": "intercambios",
+    "hard": false,
+    "nn": false,
+    "p5": 0.2,
+    "p10": 0.2,
+    "noise10": 0.0
+   },
+   "p101": {
+    "topic": "examenes",
+    "hard": true,
+    "nn": false,
+    "p5": 0.0,
+    "p10": 0.1,
+    "noise10": 0.2
+   },
+   "p102": {
+    "topic": "examenes",
+    "hard": true,
+    "nn": false,
+    "p5": 0.4,
+    "p10": 0.3,
+    "noise10": 0.0
+   },
+   "p103": {
+    "topic": "examenes",
+    "hard": true,
+    "nn": false,
+    "p5": 0.2,
+    "p10": 0.1,
+    "noise10": 0.1
+   },
+   "p104": {
+    "topic": "examenes",
+    "hard": true,
+    "nn": false,
+    "p5": 0.0,
+    "p10": 0.1,
+    "noise10": 0.1
+   },
+   "p105": {
+    "topic": "examenes",
+    "hard": true,
+    "nn": false,
+    "p5": 0.0,
+    "p10": 0.0,
+    "noise10": 0.1
+   },
+   "p106": {
+    "topic": "inscripcion_tramites",
+    "hard": true,
+    "nn": true,
+    "p5": 0.2,
+    "p10": 0.1,
+    "noise10": 0.1
+   },
+   "p107": {
+    "topic": "inscripcion_tramites",
+    "hard": true,
+    "nn": false,
+    "p5": 0.0,
+    "p10": 0.2,
+    "noise10": 0.1
+   },
+   "p108": {
+    "topic": "inscripcion_tramites",
+    "hard": true,
+    "nn": false,
+    "p5": 0.2,
+    "p10": 0.2,
+    "noise10": 0.0
+   },
+   "p109": {
+    "topic": "inscripcion_tramites",
+    "hard": true,
+    "nn": false,
+    "p5": 0.2,
+    "p10": 0.2,
+    "noise10": 0.0
+   },
+   "p110": {
+    "topic": "inscripcion_tramites",
+    "hard": true,
+    "nn": false,
+    "p5": 0.2,
+    "p10": 0.1,
+    "noise10": 0.0
+   },
+   "p111": {
+    "topic": "transporte_sedes",
+    "hard": true,
+    "nn": true,
+    "p5": 0.4,
+    "p10": 0.2,
+    "noise10": 0.2
+   },
+   "p112": {
+    "topic": "transporte_sedes",
+    "hard": true,
+    "nn": false,
+    "p5": 0.4,
+    "p10": 0.4,
+    "noise10": 0.0
+   },
+   "p113": {
+    "topic": "transporte_sedes",
+    "hard": true,
+    "nn": true,
+    "p5": 0.4,
+    "p10": 0.2,
+    "noise10": 0.0
+   },
+   "p114": {
+    "topic": "transporte_sedes",
+    "hard": true,
+    "nn": false,
+    "p5": 0.0,
+    "p10": 0.0,
+    "noise10": 0.0
+   },
+   "p115": {
+    "topic": "transporte_sedes",
+    "hard": true,
+    "nn": true,
+    "p5": 0.4,
+    "p10": 0.2,
+    "noise10": 0.1
+   },
+   "p116": {
+    "topic": "comida",
+    "hard": true,
+    "nn": false,
+    "p5": 0.4,
+    "p10": 0.3,
+    "noise10": 0.0
+   },
+   "p117": {
+    "topic": "comida",
+    "hard": true,
+    "nn": true,
+    "p5": 0.2,
+    "p10": 0.2,
+    "noise10": 0.2
+   },
+   "p118": {
+    "topic": "comida",
+    "hard": true,
+    "nn": false,
+    "p5": 0.0,
+    "p10": 0.0,
+    "noise10": 0.0
+   },
+   "p119": {
+    "topic": "comida",
+    "hard": true,
+    "nn": false,
+    "p5": 0.4,
+    "p10": 0.5,
+    "noise10": 0.0
+   },
+   "p120": {
+    "topic": "comida",
+    "hard": true,
+    "nn": true,
+    "p5": 0.4,
+    "p10": 0.3,
+    "noise10": 0.0
+   },
+   "p121": {
+    "topic": "deportes",
+    "hard": true,
+    "nn": false,
+    "p5": 0.2,
+    "p10": 0.2,
+    "noise10": 0.2
+   },
+   "p122": {
+    "topic": "deportes",
+    "hard": true,
+    "nn": false,
+    "p5": 0.0,
+    "p10": 0.1,
+    "noise10": 0.2
+   },
+   "p123": {
+    "topic": "deportes",
+    "hard": true,
+    "nn": false,
+    "p5": 0.0,
+    "p10": 0.0,
+    "noise10": 0.0
+   },
+   "p124": {
+    "topic": "deportes",
+    "hard": true,
+    "nn": false,
+    "p5": 0.0,
+    "p10": 0.0,
+    "noise10": 0.0
+   },
+   "p125": {
+    "topic": "deportes",
+    "hard": true,
+    "nn": false,
+    "p5": 0.0,
+    "p10": 0.0,
+    "noise10": 0.0
+   },
+   "p126": {
+    "topic": "eventos",
+    "hard": true,
+    "nn": false,
+    "p5": 0.2,
+    "p10": 0.1,
+    "noise10": 0.1
+   },
+   "p127": {
+    "topic": "eventos",
+    "hard": true,
+    "nn": true,
+    "p5": 0.2,
+    "p10": 0.4,
+    "noise10": 0.0
+   },
+   "p128": {
+    "topic": "eventos",
+    "hard": true,
+    "nn": false,
+    "p5": 0.0,
+    "p10": 0.3,
+    "noise10": 0.0
+   },
+   "p129": {
+    "topic": "eventos",
+    "hard": true,
+    "nn": false,
+    "p5": 0.4,
+    "p10": 0.2,
+    "noise10": 0.0
+   },
+   "p130": {
+    "topic": "eventos",
+    "hard": true,
+    "nn": true,
+    "p5": 0.2,
+    "p10": 0.4,
+    "noise10": 0.1
+   },
+   "p131": {
+    "topic": "trabajo_pasantias",
+    "hard": true,
+    "nn": false,
+    "p5": 0.0,
+    "p10": 0.0,
+    "noise10": 0.0
+   },
+   "p132": {
+    "topic": "trabajo_pasantias",
+    "hard": true,
+    "nn": false,
+    "p5": 0.0,
+    "p10": 0.2,
+    "noise10": 0.0
+   },
+   "p133": {
+    "topic": "trabajo_pasantias",
+    "hard": true,
+    "nn": false,
+    "p5": 0.4,
+    "p10": 0.2,
+    "noise10": 0.0
+   },
+   "p134": {
+    "topic": "trabajo_pasantias",
+    "hard": true,
+    "nn": false,
+    "p5": 0.0,
+    "p10": 0.1,
+    "noise10": 0.0
+   },
+   "p135": {
+    "topic": "trabajo_pasantias",
+    "hard": true,
+    "nn": true,
+    "p5": 0.6,
+    "p10": 0.3,
+    "noise10": 0.0
+   },
+   "p136": {
+    "topic": "programacion",
+    "hard": true,
+    "nn": false,
+    "p5": 0.0,
+    "p10": 0.0,
+    "noise10": 0.1
+   },
+   "p137": {
+    "topic": "programacion",
+    "hard": true,
+    "nn": true,
+    "p5": 0.2,
+    "p10": 0.2,
+    "noise10": 0.0
+   },
+   "p138": {
+    "topic": "programacion",
+    "hard": true,
+    "nn": false,
+    "p5": 0.0,
+    "p10": 0.0,
+    "noise10": 0.1
+   },
+   "p139": {
+    "topic": "programacion",
+    "hard": true,
+    "nn": false,
+    "p5": 0.2,
+    "p10": 0.1,
+    "noise10": 0.0
+   },
+   "p140": {
+    "topic": "programacion",
+    "hard": true,
+    "nn": false,
+    "p5": 0.2,
+    "p10": 0.1,
+    "noise10": 0.1
+   },
+   "p141": {
+    "topic": "vivienda",
+    "hard": true,
+    "nn": false,
+    "p5": 0.4,
+    "p10": 0.5,
+    "noise10": 0.0
+   },
+   "p142": {
+    "topic": "vivienda",
+    "hard": true,
+    "nn": false,
+    "p5": 0.4,
+    "p10": 0.2,
+    "noise10": 0.1
+   },
+   "p143": {
+    "topic": "vivienda",
+    "hard": true,
+    "nn": false,
+    "p5": 0.0,
+    "p10": 0.0,
+    "noise10": 0.2
+   },
+   "p144": {
+    "topic": "vivienda",
+    "hard": true,
+    "nn": false,
+    "p5": 0.2,
+    "p10": 0.1,
+    "noise10": 0.0
+   },
+   "p145": {
+    "topic": "vivienda",
+    "hard": true,
+    "nn": false,
+    "p5": 0.0,
+    "p10": 0.1,
+    "noise10": 0.1
+   },
+   "p146": {
+    "topic": "intercambios",
+    "hard": true,
+    "nn": false,
+    "p5": 0.2,
+    "p10": 0.1,
+    "noise10": 0.0
+   },
+   "p147": {
+    "topic": "intercambios",
+    "hard": true,
+    "nn": false,
+    "p5": 0.0,
+    "p10": 0.0,
+    "noise10": 0.2
+   },
+   "p148": {
+    "topic": "intercambios",
+    "hard": true,
+    "nn": false,
+    "p5": 0.6,
+    "p10": 0.6,
+    "noise10": 0.2
+   },
+   "p149": {
+    "topic": "intercambios",
+    "hard": true,
+    "nn": false,
+    "p5": 0.2,
+    "p10": 0.1,
+    "noise10": 0.0
+   },
+   "p150": {
+    "topic": "intercambios",
+    "hard": true,
+    "nn": false,
+    "p5": 0.4,
+    "p10": 0.3,
+    "noise10": 0.0
+   }
+  },
+  "queries": {
+   "q01": {
+    "answerable": true,
+    "top1_sim": 0.3251757920763577,
+    "r5": 0.6666666666666666,
+    "r10": 0.6666666666666666
+   },
+   "q02": {
+    "answerable": true,
+    "top1_sim": 0.40007648466055706,
+    "r5": 1.0,
+    "r10": 1.0
+   },
+   "q03": {
+    "answerable": true,
+    "top1_sim": 0.6067030797357214,
+    "r5": 1.0,
+    "r10": 1.0
+   },
+   "q04": {
+    "answerable": true,
+    "top1_sim": 0.3078092832023101,
+    "r5": 1.0,
+    "r10": 1.0
+   },
+   "q05": {
+    "answerable": true,
+    "top1_sim": 0.2040746607424353,
+    "r5": 0.3333333333333333,
+    "r10": 0.3333333333333333
+   },
+   "q06": {
+    "answerable": true,
+    "top1_sim": 0.11528199075780028,
+    "r5": 0.0,
+    "r10": 0.0
+   },
+   "q07": {
+    "answerable": true,
+    "top1_sim": 0.5718377247061951,
+    "r5": 1.0,
+    "r10": 1.0
+   },
+   "q08": {
+    "answerable": true,
+    "top1_sim": 0.3481753785807205,
+    "r5": 1.0,
+    "r10": 1.0
+   },
+   "q09": {
+    "answerable": true,
+    "top1_sim": 0.16160172631913308,
+    "r5": 0.2,
+    "r10": 0.14285714285714285
+   },
+   "q10": {
+    "answerable": true,
+    "top1_sim": 0.42185995709885044,
+    "r5": 1.0,
+    "r10": 1.0
+   },
+   "q11": {
+    "answerable": true,
+    "top1_sim": 0.2676035067840747,
+    "r5": 1.0,
+    "r10": 1.0
+   },
+   "q12": {
+    "answerable": true,
+    "top1_sim": 0.2212321092004108,
+    "r5": 1.0,
+    "r10": 1.0
+   },
+   "q13": {
+    "answerable": true,
+    "top1_sim": 0.6232317434781398,
+    "r5": 0.5,
+    "r10": 0.5
+   },
+   "q14": {
+    "answerable": true,
+    "top1_sim": 0.21375543595861893,
+    "r5": 0.3333333333333333,
+    "r10": 0.3333333333333333
+   },
+   "q15": {
+    "answerable": true,
+    "top1_sim": 0.18044067157711524,
+    "r5": 1.0,
+    "r10": 1.0
+   },
+   "q16": {
+    "answerable": true,
+    "top1_sim": 0.42823728580852183,
+    "r5": 1.0,
+    "r10": 1.0
+   },
+   "q17": {
+    "answerable": true,
+    "top1_sim": 0.1981559919491438,
+    "r5": 1.0,
+    "r10": 1.0
+   },
+   "q18": {
+    "answerable": true,
+    "top1_sim": 0.06397449023158695,
+    "r5": 0.0,
+    "r10": 0.0
+   },
+   "q19": {
+    "answerable": true,
+    "top1_sim": 0.6504559250133077,
+    "r5": 1.0,
+    "r10": 1.0
+   },
+   "q20": {
+    "answerable": true,
+    "top1_sim": 0.2416196554851275,
+    "r5": 0.0,
+    "r10": 0.0
+   },
+   "q21": {
+    "answerable": true,
+    "top1_sim": 0.31198858200930546,
+    "r5": 1.0,
+    "r10": 1.0
+   },
+   "q22": {
+    "answerable": true,
+    "top1_sim": 0.18562918580005677,
+    "r5": 0.5,
+    "r10": 0.5
+   },
+   "q23": {
+    "answerable": true,
+    "top1_sim": 0.2055690153883455,
+    "r5": 1.0,
+    "r10": 1.0
+   },
+   "q24": {
+    "answerable": true,
+    "top1_sim": 0.12372720032664822,
+    "r5": 0.0,
+    "r10": 0.0
+   },
+   "q25": {
+    "answerable": true,
+    "top1_sim": 0.48495625425144007,
+    "r5": 0.25,
+    "r10": 0.5
+   },
+   "q26": {
+    "answerable": true,
+    "top1_sim": 0.2361385424117207,
+    "r5": 0.6666666666666666,
+    "r10": 1.0
+   },
+   "q27": {
+    "answerable": true,
+    "top1_sim": 0.36369520077731116,
+    "r5": 1.0,
+    "r10": 1.0
+   },
+   "q28": {
+    "answerable": true,
+    "top1_sim": 0.10355056662595144,
+    "r5": 0.0,
+    "r10": 0.0
+   },
+   "q29": {
+    "answerable": true,
+    "top1_sim": 0.29100886459578873,
+    "r5": 1.0,
+    "r10": 1.0
+   },
+   "q30": {
+    "answerable": true,
+    "top1_sim": 0.10247049377060082,
+    "r5": 0.0,
+    "r10": 0.0
+   },
+   "q31": {
+    "answerable": false,
+    "top1_sim": 0.31562194080497336
+   },
+   "q32": {
+    "answerable": false,
+    "top1_sim": 0.1427968772958755
+   },
+   "q33": {
+    "answerable": false,
+    "top1_sim": 0.1644666745043633
+   },
+   "q34": {
+    "answerable": false,
+    "top1_sim": 0.140971447243385
+   },
+   "q35": {
+    "answerable": false,
+    "top1_sim": 0.14256437350530327
+   },
+   "q36": {
+    "answerable": false,
+    "top1_sim": 0.1722371872304024
+   },
+   "q37": {
+    "answerable": false,
+    "top1_sim": 0.27268066577510097
+   },
+   "q38": {
+    "answerable": false,
+    "top1_sim": 0.1094382017434603
+   },
+   "q39": {
+    "answerable": false,
+    "top1_sim": 0.1232789018676457
+   },
+   "q40": {
+    "answerable": false,
+    "top1_sim": 0.274741894911514
+   }
+  },
+  "claims": {
+   "c01": {
+    "kind": "paraphrase",
+    "same": true,
+    "sim": 0.524742070639723
+   },
+   "c02": {
+    "kind": "paraphrase",
+    "same": true,
+    "sim": 0.1596001804497543
+   },
+   "c03": {
+    "kind": "paraphrase",
+    "same": true,
+    "sim": 0.6657115631876473
+   },
+   "c04": {
+    "kind": "paraphrase",
+    "same": true,
+    "sim": 0.45321556115206435
+   },
+   "c05": {
+    "kind": "paraphrase",
+    "same": true,
+    "sim": 0.43954931495960564
+   },
+   "c06": {
+    "kind": "paraphrase",
+    "same": true,
+    "sim": 0.2315061949334417
+   },
+   "c07": {
+    "kind": "paraphrase",
+    "same": true,
+    "sim": 0.26111146441725125
+   },
+   "c08": {
+    "kind": "paraphrase",
+    "same": true,
+    "sim": 0.28783597213986656
+   },
+   "c09": {
+    "kind": "paraphrase",
+    "same": true,
+    "sim": 0.17181790324152435
+   },
+   "c10": {
+    "kind": "paraphrase",
+    "same": true,
+    "sim": 0.19262868221621338
+   },
+   "c11": {
+    "kind": "paraphrase",
+    "same": true,
+    "sim": 0.5845852085183725
+   },
+   "c12": {
+    "kind": "paraphrase",
+    "same": true,
+    "sim": 0.5430135150078973
+   },
+   "c13": {
+    "kind": "paraphrase",
+    "same": true,
+    "sim": 0.23339373744503122
+   },
+   "c14": {
+    "kind": "paraphrase",
+    "same": true,
+    "sim": 0.39849069784757757
+   },
+   "c15": {
+    "kind": "paraphrase",
+    "same": true,
+    "sim": 0.3012827161143066
+   },
+   "c16": {
+    "kind": "near_miss",
+    "same": false,
+    "sim": 0.7524533260479179
+   },
+   "c17": {
+    "kind": "near_miss",
+    "same": false,
+    "sim": 0.8174090752048141
+   },
+   "c18": {
+    "kind": "near_miss",
+    "same": false,
+    "sim": 0.7299031362928867
+   },
+   "c19": {
+    "kind": "near_miss",
+    "same": false,
+    "sim": 0.5262314596623147
+   },
+   "c20": {
+    "kind": "near_miss",
+    "same": false,
+    "sim": 0.8086233029127805
+   },
+   "c21": {
+    "kind": "near_miss",
+    "same": false,
+    "sim": 0.7509885824127036
+   },
+   "c22": {
+    "kind": "near_miss",
+    "same": false,
+    "sim": 0.3745985999502604
+   },
+   "c23": {
+    "kind": "near_miss",
+    "same": false,
+    "sim": 0.7401567996446539
+   },
+   "c24": {
+    "kind": "near_miss",
+    "same": false,
+    "sim": 0.6497379905286667
+   },
+   "c25": {
+    "kind": "near_miss",
+    "same": false,
+    "sim": 0.7287560919116832
+   },
+   "c26": {
+    "kind": "near_miss",
+    "same": false,
+    "sim": 0.6719930771496161
+   },
+   "c27": {
+    "kind": "near_miss",
+    "same": false,
+    "sim": 0.727376269764624
+   },
+   "c28": {
+    "kind": "near_miss",
+    "same": false,
+    "sim": 0.7701262506881532
+   },
+   "c29": {
+    "kind": "near_miss",
+    "same": false,
+    "sim": 0.798943156560049
+   },
+   "c30": {
+    "kind": "near_miss",
+    "same": false,
+    "sim": 0.628184699891518
+   },
+   "c31": {
+    "kind": "near_miss",
+    "same": false,
+    "sim": 0.7818785329561608
+   },
+   "c32": {
+    "kind": "near_miss",
+    "same": false,
+    "sim": 0.6607895017284812
+   },
+   "c33": {
+    "kind": "near_miss",
+    "same": false,
+    "sim": 0.8083684703382876
+   },
+   "c34": {
+    "kind": "unrelated",
+    "same": false,
+    "sim": 0.06273775686557309
+   },
+   "c35": {
+    "kind": "unrelated",
+    "same": false,
+    "sim": 0.03577215858118414
+   },
+   "c36": {
+    "kind": "unrelated",
+    "same": false,
+    "sim": 0.0
+   }
+  }
+ }
+}

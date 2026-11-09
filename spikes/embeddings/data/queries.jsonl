@@ -1,0 +1,40 @@
+{"id": "q01", "query": "¿Hay problemas con el tren Mitre?", "relevant": ["p021", "p026", "p030"]}
+{"id": "q02", "query": "¿Dónde puedo comer barato cerca de la sede Capital?", "relevant": ["p034"]}
+{"id": "q03", "query": "¿Qué requisitos hay para postularse al intercambio?", "relevant": ["p093", "p098", "p099"]}
+{"id": "q04", "query": "¿Qué se dice del parcial de Álgebra?", "relevant": ["p005"]}
+{"id": "q05", "query": "¿Alguien busca con quién compartir departamento?", "relevant": ["p081", "p085", "p145"]}
+{"id": "q06", "query": "¿Hay búsquedas laborales abiertas para estudiantes?", "relevant": ["p059", "p066"]}
+{"id": "q07", "query": "¿Cuándo es la fiesta de fin de año?", "relevant": ["p052"]}
+{"id": "q08", "query": "¿Cómo se valida una pasantía como créditos?", "relevant": ["p019"]}
+{"id": "q09", "query": "¿Qué actividades deportivas hay para sumarse?", "relevant": ["p042", "p044", "p046", "p122", "p124", "p125", "p050"]}
+{"id": "q10", "query": "¿Anda el sistema de inscripción?", "relevant": ["p011"]}
+{"id": "q11", "query": "Docker ocupa demasiado espacio en disco", "relevant": ["p073"]}
+{"id": "q12", "query": "¿Hay comida vegana en el campus?", "relevant": ["p033"]}
+{"id": "q13", "query": "¿Cómo alquilar sin garantía propietaria?", "relevant": ["p087", "p144"]}
+{"id": "q14", "query": "¿Qué charlas hay esta semana?", "relevant": ["p051", "p055", "p127"]}
+{"id": "q15", "query": "¿Hay grupos de estudio armados?", "relevant": ["p006"]}
+{"id": "q16", "query": "¿Cómo pido el certificado de alumno regular?", "relevant": ["p013"]}
+{"id": "q17", "query": "¿Alguien comparte auto para ir a la facultad?", "relevant": ["p023", "p112"]}
+{"id": "q18", "query": "Consejos para entrevistas laborales", "relevant": ["p069", "p133", "p135"]}
+{"id": "q19", "query": "¿Está abierto el gimnasio?", "relevant": ["p043"]}
+{"id": "q20", "query": "Experiencias de gente que ya volvió del intercambio", "relevant": ["p094", "p100"]}
+{"id": "q21", "query": "¿Qué framework conviene para el backend del TP?", "relevant": ["p072"]}
+{"id": "q22", "query": "¿Qué hago si me falta aprobar una correlativa?", "relevant": ["p018", "p107"]}
+{"id": "q23", "query": "¿Cuándo salen las notas de los parciales?", "relevant": ["p007"]}
+{"id": "q24", "query": "¿Hay hackathons?", "relevant": ["p060"]}
+{"id": "q25", "query": "¿Dónde hay música en vivo?", "relevant": ["p056", "p126", "p129", "p058"]}
+{"id": "q26", "query": "Quejas sobre el bar de la facultad", "relevant": ["p032", "p040", "p119"]}
+{"id": "q27", "query": "¿Cómo manejar la plata viviendo afuera?", "relevant": ["p095"]}
+{"id": "q28", "query": "Problemas con Git", "relevant": ["p138", "p140"]}
+{"id": "q29", "query": "¿Hasta cuándo se puede pedir la beca?", "relevant": ["p110"]}
+{"id": "q30", "query": "¿Alguien se lesionó haciendo deporte?", "relevant": ["p048"]}
+{"id": "q31", "query": "¿A qué hora abre la biblioteca los domingos?", "relevant": []}
+{"id": "q32", "query": "¿Quién ganó las elecciones del centro de estudiantes?", "relevant": []}
+{"id": "q33", "query": "¿Cuánto cuesta la cuota de Derecho?", "relevant": []}
+{"id": "q34", "query": "¿Hay clases de chino mandarín?", "relevant": []}
+{"id": "q35", "query": "¿Qué profesor da Macroeconomía este cuatrimestre?", "relevant": []}
+{"id": "q36", "query": "¿Llega el WiFi al patio?", "relevant": []}
+{"id": "q37", "query": "¿Cuándo es el torneo de ajedrez?", "relevant": []}
+{"id": "q38", "query": "¿Se pueden llevar mascotas al campus?", "relevant": []}
+{"id": "q39", "query": "¿Alguien vende una calculadora científica?", "relevant": []}
+{"id": "q40", "query": "¿Cuál es el horario de la enfermería?", "relevant": []}

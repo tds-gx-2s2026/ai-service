@@ -1,0 +1,36 @@
+{"id": "c01", "kind": "paraphrase", "same": true, "a": "Se suspendió el parcial de Análisis del jueves", "b": "El jueves no hay parcial de Análisis, lo cancelaron"}
+{"id": "c02", "kind": "paraphrase", "same": true, "a": "Cambió la fecha de inscripción al segundo cuatrimestre", "b": "La inscripción para el 2do cuatri ahora es otro día"}
+{"id": "c03", "kind": "paraphrase", "same": true, "a": "El campus de Victoria cierra en enero", "b": "En enero el campus de Victoria está cerrado"}
+{"id": "c04", "kind": "paraphrase", "same": true, "a": "El Mitre no funciona mañana por paro", "b": "Mañana hay paro de trenes en la línea Mitre"}
+{"id": "c05", "kind": "paraphrase", "same": true, "a": "Subió la cuota un 20% desde marzo", "b": "A partir de marzo la cuota aumenta 20 por ciento"}
+{"id": "c06", "kind": "paraphrase", "same": true, "a": "La biblioteca abre las 24 horas en época de finales", "b": "En temporada de finales la biblio no cierra nunca"}
+{"id": "c07", "kind": "paraphrase", "same": true, "a": "El recuperatorio de Microeconomía es el 18", "b": "Recuperan Micro el día 18"}
+{"id": "c08", "kind": "paraphrase", "same": true, "a": "Hay que tener promedio 7 para irse de intercambio", "b": "Piden un promedio mínimo de siete para postularse al intercambio"}
+{"id": "c09", "kind": "paraphrase", "same": true, "a": "Las clases del lunes pasan a ser virtuales", "b": "El lunes se cursa online"}
+{"id": "c10", "kind": "paraphrase", "same": true, "a": "El comedor dejó de aceptar efectivo", "b": "En el comedor ya no se puede pagar con billetes"}
+{"id": "c11", "kind": "paraphrase", "same": true, "a": "La fiesta de fin de año se suspendió", "b": "No va a haber fiesta de fin de año"}
+{"id": "c12", "kind": "paraphrase", "same": true, "a": "Se extendió el plazo para pedir becas hasta el viernes", "b": "Las becas se pueden pedir hasta el viernes, extendieron la fecha"}
+{"id": "c13", "kind": "paraphrase", "same": true, "a": "El gimnasio del campus cierra en vacaciones de invierno", "b": "Durante el receso de invierno el gym no abre"}
+{"id": "c14", "kind": "paraphrase", "same": true, "a": "Argentina eliminó la visa para estudiantes de Estados Unidos", "b": "Los estudiantes estadounidenses ya no necesitan visa para venir a Argentina"}
+{"id": "c15", "kind": "paraphrase", "same": true, "a": "El dólar oficial superó los 1500 pesos", "b": "El oficial pasó los $1.500"}
+{"id": "c16", "kind": "near_miss", "same": false, "a": "Se suspendió el parcial de Análisis del jueves", "b": "Se suspendió el parcial de Álgebra del jueves"}
+{"id": "c17", "kind": "near_miss", "same": false, "a": "Se suspendió el parcial de Análisis del jueves", "b": "Se suspendió el parcial de Análisis del viernes"}
+{"id": "c18", "kind": "near_miss", "same": false, "a": "Se suspendió el parcial de Análisis del jueves", "b": "Se confirmó el parcial de Análisis del jueves"}
+{"id": "c19", "kind": "near_miss", "same": false, "a": "El campus de Victoria cierra en enero", "b": "La sede Capital cierra en enero"}
+{"id": "c20", "kind": "near_miss", "same": false, "a": "Subió la cuota un 20% desde marzo", "b": "Subió la cuota un 30% desde marzo"}
+{"id": "c21", "kind": "near_miss", "same": false, "a": "El Mitre no funciona mañana por paro", "b": "El Sarmiento no funciona mañana por paro"}
+{"id": "c22", "kind": "near_miss", "same": false, "a": "Las clases del lunes pasan a ser virtuales", "b": "Las clases del lunes siguen siendo presenciales"}
+{"id": "c23", "kind": "near_miss", "same": false, "a": "El recuperatorio de Microeconomía es el 18", "b": "El final de Microeconomía es el 18"}
+{"id": "c24", "kind": "near_miss", "same": false, "a": "Hay que tener promedio 7 para irse de intercambio", "b": "Hay que tener promedio 7 para pedir la beca"}
+{"id": "c25", "kind": "near_miss", "same": false, "a": "El comedor dejó de aceptar efectivo", "b": "El comedor dejó de aceptar tarjeta"}
+{"id": "c26", "kind": "near_miss", "same": false, "a": "La fiesta de fin de año se suspendió", "b": "La fiesta de fin de año se pasó a febrero"}
+{"id": "c27", "kind": "near_miss", "same": false, "a": "Se extendió el plazo para pedir becas hasta el viernes", "b": "Se extendió el plazo de inscripción hasta el viernes"}
+{"id": "c28", "kind": "near_miss", "same": false, "a": "El gimnasio del campus cierra en vacaciones de invierno", "b": "El gimnasio del campus cierra en vacaciones de verano"}
+{"id": "c29", "kind": "near_miss", "same": false, "a": "El dólar oficial superó los 1500 pesos", "b": "El dólar blue superó los 1500 pesos"}
+{"id": "c30", "kind": "near_miss", "same": false, "a": "Messi anunció que se retira de la selección", "b": "Messi anunció que se retira del Inter Miami"}
+{"id": "c31", "kind": "near_miss", "same": false, "a": "La UBA suspende las clases por paro docente", "b": "La UdeSA suspende las clases por paro docente"}
+{"id": "c32", "kind": "near_miss", "same": false, "a": "Renunció el ministro de Educación", "b": "Renunció el ministro de Economía"}
+{"id": "c33", "kind": "near_miss", "same": false, "a": "Argentina eliminó la visa para estudiantes de Estados Unidos", "b": "Estados Unidos eliminó la visa para estudiantes argentinos"}
+{"id": "c34", "kind": "unrelated", "same": false, "a": "Se suspendió el parcial de Análisis del jueves", "b": "El comedor dejó de aceptar efectivo"}
+{"id": "c35", "kind": "unrelated", "same": false, "a": "Subió la cuota un 20% desde marzo", "b": "Messi anunció que se retira de la selección"}
+{"id": "c36", "kind": "unrelated", "same": false, "a": "El Mitre no funciona mañana por paro", "b": "La biblioteca abre las 24 horas en época de finales"}
