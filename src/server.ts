@@ -1,13 +1,19 @@
 import { createServer, type Server } from 'node:http';
 import type { Config } from './config.js';
+import { handleExplore, type ExploreEndpoint } from './explore/endpoint.js';
 
-// Infrastructure probes only. No user data, JWT, model, tools or external calls.
-export function createApp(config: Config): { server: Server; drain: () => void } {
+// The assistant remains private/disabled until its dependencies are configured.
+export function createApp(config: Config, endpoint?: ExploreEndpoint): { server: Server; drain: () => void } {
   let ready = true;
   const server = createServer((req, res) => {
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('X-Content-Type-Options', 'nosniff');
+    if (req.url === '/ai/assistant' && req.method === 'POST' && endpoint) {
+      if (!ready) { res.writeHead(503); res.end(JSON.stringify({ error: 'draining' })); return; }
+      void handleExplore(req, res, endpoint);
+      return;
+    }
     if (req.method !== 'GET' && req.method !== 'HEAD') {
       res.writeHead(405, { Allow: 'GET, HEAD' });
       res.end(JSON.stringify({ error: 'method_not_allowed' }));
@@ -25,7 +31,7 @@ export function createApp(config: Config): { server: Server; drain: () => void }
       status: healthy ? 'ok' : 'draining',
       service: 'ai-service',
       version: config.version,
-      capabilities: [],
+      capabilities: endpoint ? ['explorar'] : [],
     }));
   });
   server.requestTimeout = 10_000;

@@ -1,0 +1,103 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { once } from 'node:events';
+import type { AddressInfo } from 'node:net';
+import { createApp, shutdown } from '../src/server.js';
+import { parseQuestion, type ExploreEndpoint } from '../src/explore/endpoint.js';
+import { createExplorer } from '../src/explore/agent.js';
+import { createAuthenticator } from '../src/explore/auth.js';
+import { createPostTools } from '../src/explore/post-tools.js';
+import { ServiceError } from '../src/explore/types.js';
+const active: ReturnType<typeof createApp>[] = [];
+async function start(endpoint: ExploreEndpoint) {
+  const app = createApp({ port: 3000, version: 'test' }, endpoint); active.push(app);
+  app.server.listen(0, '127.0.0.1'); await once(app.server, 'listening');
+  return { ...app, url: `http://127.0.0.1:${(app.server.address() as AddressInfo).port}` };
+}
+afterEach(async () => {
+  vi.useRealTimers();
+  for (const app of active.splice(0)) { app.server.closeAllConnections(); if (app.server.listening) await shutdown(app.server, app.drain); }
+});
+const result = { tipo: 'explorar' as const, resumen: null, posts: [], afirmaciones: [] as [] };
+const endpoint = () => ({ authenticate: vi.fn().mockResolvedValue('trusted-user'), explore: vi.fn().mockResolvedValue(result) });
+function send(url: string, value: string, headers: Record<string, string> = {}) {
+  return fetch(url + '/ai/assistant', { method: 'POST', headers: { authorization: 'Bearer user', 'content-type': 'application/json', ...headers }, body: value });
+}
+describe('private assistant SSE endpoint', () => {
+  it('emits progress, result and completion after authentication', async () => {
+    const api = endpoint(); const { url } = await start(api);
+    const response = await send(url, JSON.stringify({ pregunta: '¿Hay clases?' }));
+    expect(response.status).toBe(200); expect(response.headers.get('content-type')).toContain('text/event-stream');
+    expect(response.headers.get('x-accel-buffering')).toBe('no');
+    const stream = await response.text();
+    expect(stream).toContain('event: progreso'); expect(stream).toContain('event: resultado'); expect(stream).toContain('event: fin');
+    expect(stream).not.toContain('Bearer');
+    expect(api.authenticate).toHaveBeenCalledTimes(1);
+    expect(api.explore.mock.calls[0]!.slice(0,3)).toEqual(['¿Hay clases?', undefined, 'Bearer user']);
+    expect((await (await fetch(url + '/health')).json()).capabilities).toEqual(['explorar']);
+  });
+  it('rejects unauthenticated/Identity unavailable before SSE/model access', async () => {
+    for (const status of [401, 503]) {
+      const api = endpoint(); api.authenticate.mockRejectedValue(new ServiceError(status, 'identity_failure'));
+      const { url } = await start(api); const response = await send(url, '{}');
+      expect(response.status).toBe(status); expect(response.headers.get('content-type')).toContain('application/json');
+      expect(api.explore).not.toHaveBeenCalled();
+    }
+  });
+  it('rejects invalid and oversized input before model access', async () => {
+    const api = endpoint(); const { url } = await start(api);
+    expect((await send(url, '{')).status).toBe(400);
+    expect((await send(url, '{}')).status).toBe(400);
+    expect((await send(url, '{}', { 'content-type': 'text/plain' })).status).toBe(415);
+    expect((await send(url, JSON.stringify({ pregunta: 'a'.repeat(20_000) }))).status).toBe(413);
+    expect(api.explore).not.toHaveBeenCalled();
+  });
+  it('does not accept traffic when draining', async () => {
+    const api = endpoint(); const { url, drain } = await start(api); drain();
+    expect((await send(url, '{"pregunta":"hola"}')).status).toBe(503);
+    expect(api.authenticate).not.toHaveBeenCalled();
+  });
+  it('emits a safe SSE error if the session is revoked during tools', async () => {
+    const api = endpoint(); api.explore.mockRejectedValue(new ServiceError(401, 'invalid_token'));
+    const { url } = await start(api); const text = await (await send(url, '{"pregunta":"hola"}')).text();
+    expect(text).toContain('event: error'); expect(text).toContain('invalid_token'); expect(text).not.toContain('event: resultado');
+  });
+  it('does not leak unexpected internal errors', async () => {
+    const api = endpoint(); api.explore.mockRejectedValue(new Error('secret credentials'));
+    const { url } = await start(api); const text = await (await send(url, '{"pregunta":"hola"}')).text();
+    expect(text).toContain('explore_unavailable'); expect(text).not.toContain('secret');
+  });
+  it('cancels ongoing model work when the client disconnects', async () => {
+    const api = endpoint(); let aborted = false;
+    api.explore.mockImplementation((_q, _p, _a, signal: AbortSignal) => new Promise((_, reject) => {
+      signal.addEventListener('abort', () => { aborted = true; reject(signal.reason); });
+    }));
+    const { url } = await start(api);
+    const cancel = new AbortController();
+    const response = await fetch(url + '/ai/assistant', { method: 'POST', signal: cancel.signal, headers: { 'content-type': 'application/json', authorization: 'Bearer user' }, body: '{"pregunta":"hola"}' });
+    cancel.abort(); await response.body?.cancel().catch(() => {});
+    await vi.waitFor(() => expect(aborted).toBe(true));
+  });
+  it('isolates concurrent users end-to-end through Identity/Post adapters and SSE', async () => {
+    const idA = 'a'.repeat(24), idB = 'b'.repeat(24);
+    const identity = createAuthenticator('http://identity', vi.fn().mockImplementation((_url, options) => Promise.resolve(new Response(JSON.stringify({
+      sub: options.headers.authorization === 'Bearer A' ? '11111111-1111-4111-8111-111111111111' : '22222222-2222-4222-8222-222222222222', sid: '33333333-3333-4333-8333-333333333333', role: 'USER',
+    })))));
+    const postFetch = vi.fn().mockImplementation((_url, options) => {
+      const id = options.headers.authorization === 'Bearer A' ? idA : idB;
+      return Promise.resolve(new Response(JSON.stringify({ items: [{ id, content: `Sólo para ${id}`, createdAt: '2026-11-23' }] })));
+    });
+    const model = { converse: vi.fn().mockImplementation((messages) => {
+      const id = messages[2].content[0].result.posts[0].id;
+      return Promise.resolve({ content: [{ text: JSON.stringify({ resumen: `Resumen [post:${id}]`, citas: [id] }) }] });
+    }) };
+    const { url } = await start({ authenticate: identity, explore: createExplorer(model, createPostTools('http://post', postFetch)) });
+    const [a, b] = await Promise.all(['A', 'B'].map(async (actor) => (await send(url, '{"pregunta":"clases"}', { authorization: `Bearer ${actor}` })).text()));
+    expect(a).toContain(idA); expect(a).not.toContain(idB); expect(b).toContain(idB); expect(b).not.toContain(idA);
+  });
+});
+describe('request schema', () => {
+  it.each([null, [], { pregunta: '' }, { pregunta: 'hola', admin: true }, { pregunta: 'hola', post_id: '../evil' }])('rejects invalid input', (value) => expect(() => parseQuestion(value)).toThrow());
+  it('accepts optional post context without accepting a user identifier', () => {
+    expect(parseQuestion({ pregunta: ' hola ', post_id: 'a'.repeat(24) })).toEqual({ pregunta: 'hola', postId: 'a'.repeat(24) });
+  });
+});

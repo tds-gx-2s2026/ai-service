@@ -1,0 +1,84 @@
+import { randomUUID } from 'node:crypto';
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import type { createExplorer } from './agent.js';
+import { record } from './http.js';
+import { ServiceError } from './types.js';
+
+export interface ExploreEndpoint {
+  authenticate: (authorization: string | undefined, signal: AbortSignal) => Promise<string>;
+  explore: ReturnType<typeof createExplorer>;
+}
+async function body(req: IncomingMessage, signal: AbortSignal): Promise<unknown> {
+  if (!/^application\/json(?:\s*;|$)/i.test(req.headers['content-type'] ?? '')) throw new ServiceError(415, 'json_required');
+  return new Promise((resolve, reject) => {
+    let size = 0;
+    const chunks: Buffer[] = [];
+    const cleanup = () => { req.off('data', data); req.off('end', end); req.off('error', error); signal.removeEventListener('abort', abort); };
+    const fail = (e: unknown) => { cleanup(); req.resume(); reject(e); };
+    const abort = () => fail(signal.reason);
+    const data = (chunk: Buffer) => {
+      size += chunk.length;
+      if (size > 16_384) fail(new ServiceError(413, 'body_too_large'));
+      else chunks.push(chunk);
+    };
+    const end = () => {
+      cleanup();
+      try { resolve(JSON.parse(Buffer.concat(chunks).toString('utf8'))); }
+      catch { reject(new ServiceError(400, 'invalid_json')); }
+    };
+    const error = () => fail(new ServiceError(400, 'invalid_body'));
+    req.on('data', data); req.once('end', end); req.once('error', error);
+    signal.addEventListener('abort', abort, { once: true });
+    if (signal.aborted) abort();
+  });
+}
+export function parseQuestion(value: unknown): { pregunta: string; postId?: string } {
+  if (!record(value) || Object.keys(value).some((key) => !['pregunta', 'post_id'].includes(key)) ||
+      typeof value.pregunta !== 'string' || value.pregunta.trim().length < 2 || value.pregunta.length > 2000 ||
+      (value.post_id !== undefined && (typeof value.post_id !== 'string' || !/^[a-f0-9]{24}$/i.test(value.post_id)))) {
+    throw new ServiceError(400, 'invalid_question');
+  }
+  return { pregunta: value.pregunta.trim(), ...(typeof value.post_id === 'string' ? { postId: value.post_id } : {}) };
+}
+export async function handleExplore(req: IncomingMessage, res: ServerResponse, endpoint: ExploreEndpoint): Promise<void> {
+  const disconnected = new AbortController();
+  const signal = AbortSignal.any([disconnected.signal, AbortSignal.timeout(45_000)]);
+  const close = () => disconnected.abort();
+  res.once('close', close);
+  let heartbeat: ReturnType<typeof setInterval> | undefined;
+  const emit = (event: string, data: unknown) => {
+    if (!res.destroyed && !res.writableEnded) res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+  };
+  try {
+    if (req.rawHeaders.filter((_, i) => i % 2 === 0 && req.rawHeaders[i]!.toLowerCase() === 'authorization').length > 1) {
+      throw new ServiceError(401, 'invalid_token');
+    }
+    // Validate JWT via Identity before body processing, model access or SSE headers.
+    await endpoint.authenticate(req.headers.authorization, signal);
+    const input = parseQuestion(await body(req, signal));
+    const requestId = randomUUID();
+    res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no' });
+    res.flushHeaders();
+    heartbeat = setInterval(() => { if (!res.destroyed) res.write(': keepalive\n\n'); }, 10_000);
+    heartbeat.unref();
+    emit('progreso', { fase: 'buscando', request_id: requestId });
+    const result = await endpoint.explore(input.pregunta, input.postId, req.headers.authorization!, signal,
+      (progress) => emit('progreso', progress), requestId);
+    emit('resultado', result);
+    emit('fin', {});
+    res.end();
+  } catch (error) {
+    if (disconnected.signal.aborted) return;
+    const status = error instanceof ServiceError ? error.status : 503;
+    const code = error instanceof ServiceError ? error.code : 'explore_unavailable';
+    if (res.headersSent) { emit('error', { code }); res.end(); }
+    else {
+      res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', Connection: 'close' });
+      res.end(JSON.stringify({ error: code }));
+      req.resume();
+    }
+  } finally {
+    if (heartbeat) clearInterval(heartbeat);
+    res.off('close', close);
+  }
+}

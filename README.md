@@ -5,15 +5,16 @@ v2 vivirá acá; `spikes/embeddings/` conserva la investigación previa.
 
 ## Estado y alcance
 
-Esta entrega implementa **solamente la base operativa**: HTTP, probes, cierre
-controlado, imagen, CI y CD. No implementa el asistente, SSE, acceso a Bedrock,
-tools, verificación web, caché ni notas. No cierra #284 ni #279. La respuesta de
-health declara `capabilities: []` para no confundir un pod sano con una feature
-terminada. El Gateway no agrega rutas públicas en esta entrega.
+Sobre la base operativa se agrega el [agente Explorar](docs/explorar.md), con
+Bedrock Converse, tres tools read-only, validación delegada a Identity, citas
+validadas y SSE privado. Queda **apagado por defecto**. No implementa verificación
+web, caché ni notas. No cierra #284/#279: faltan integración Gateway/cuotas,
+IRSA y evidencia productiva. Health declara `capabilities: []` si no está
+configurado o `["explorar"]` cuando el runtime del agente está habilitado.
 
 TypeScript/Node, como los servicios existentes del equipo. La base HTTP usa
-solamente la biblioteca estándar y no necesita credenciales ni dependencias de
-producción. El spike Python sigue independiente.
+la biblioteca estándar; el agente agrega el SDK Bedrock. Con el agente apagado
+no se requieren credenciales. El spike Python sigue independiente.
 
 ## Desarrollo y verificación
 
@@ -36,11 +37,13 @@ lo prueba con filesystem de sólo lectura y verifica que sale con código 0.
 
 Variables: `PORT` (3000 por defecto; entero 1–65535) y `APP_VERSION` (`local` por
 defecto). En Kubernetes, la versión viene de la etiqueta del pod con el SHA.
-No se registran requests, tokens, prompts ni variables de entorno.
+No se registran requests, JWT, prompts ni variables de entorno; se registran
+contadores de tokens del modelo sin su contenido.
 
 - `GET /health`: proceso vivo.
 - `GET /ready`: proceso listo; 503 durante el drenaje.
-- `HEAD` sobre probes también funciona. Otras rutas no existen.
+- `HEAD` sobre probes también funciona. `POST /ai/assistant` sólo existe al habilitar
+  el agente. Es privado: la ruta pública del Gateway sigue pendiente.
 - SIGTERM/SIGINT dejan de aceptar conexiones y dan hasta 10 segundos a las
   conexiones activas, dentro de los 20 segundos de terminación del pod.
 
@@ -51,11 +54,11 @@ docker build --target runtime -t ai-service:local .
 docker run --rm --read-only --cap-drop ALL -p 3000:3000 ai-service:local
 ```
 
-El runtime corre como usuario 1000 sin paquetes de desarrollo ni tokens AWS.
+El runtime corre como usuario 1000 sin paquetes de desarrollo ni credenciales
+AWS embebidas. IRSA para Haiku sigue pendiente.
 
-Evidencia local del 23/11/2026: lint y build aprobados; 23 tests en verde;
-100% statements/lines/functions y 96,66% branches. La verificación del
-contenedor y de Node 20.19/24 se realiza en CI, no con el Docker local.
+Las pruebas del agente y sus límites están descriptas en [Explorar](docs/explorar.md).
+El contenedor y la matriz Node 20.19/24 se verifican en CI.
 
 ## Despliegue y rollback
 
@@ -71,12 +74,13 @@ mergear esta base no crea recursos cloud ni habilita el asistente.
 ## Pendientes funcionales de la propuesta
 
 - #281: contrato de búsqueda semántica en Post como dependencia de las tools.
-- #284: Bedrock con IRSA dedicado, JWT validado por el backend, tools read-only,
-  asistente SSE, límites diarios en Gateway y fallbacks.
+- #284: integrar esta implementación privada con IRSA/Haiku y Gateway (rutas,
+  cuotas diarias y SSE), y validar contra el entorno desplegado.
 - #285: proveedor web, workers lógicos (no pods separados), caché y notas.
 - #286: interfaz y confirmación de publicación.
 - #294: trazas de IA, evaluación, costos, privacidad y acceso del tutor.
 
-Antes de usar web/caché faltan acuerdos sobre proveedor, presupuesto, máximo de
-vueltas y reutilización segura de verificaciones. El spike invalida usar sólo
+Fran confirmó para Explorar 4 llamadas de modelo, hasta 3 tools por ronda y
+45 segundos. Antes de usar web/caché faltan acuerdos sobre proveedor, presupuesto
+y reutilización segura de verificaciones. El spike invalida usar sólo
 el umbral 0,92 como garantía de equivalencia. No se fijan esas decisiones acá.

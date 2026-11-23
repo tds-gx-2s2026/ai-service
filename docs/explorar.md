@@ -1,0 +1,159 @@
+# Agente Explorar — #284
+
+## Alcance
+
+Implementa el modo de exploración de la propuesta IA v2. No verifica hechos
+externos, no usa herramientas web, no publica y no implementa notas/caché de #285.
+
+Endpoint **privado** del servicio: `POST /ai/assistant`, body
+`{ "pregunta": "¿Qué se publicó sobre IA?", "post_id": "opcional, ObjectId" }`.
+El destino público previsto sigue siendo `/api/ai/assistant` vía Gateway; esta
+entrega no agrega esa ruta porque todavía faltan sus cuotas diarias y su
+integración SSE. Nunca publicar el puerto del pod como atajo.
+
+## Límites confirmados por Fran el 23/11/2026
+
+- Máximo **4 llamadas al modelo**, incluidos los reintentos, por consulta.
+- Hasta **3 herramientas por ronda** de respuesta del modelo; si propone más,
+  se rechaza el lote completo antes de ejecutar una. La búsqueda semántica
+  inicial es una recuperación fija adicional, previa al loop del modelo.
+- **45 segundos totales** desde la recepción de la consulta, incluidas validación
+  y lectura del body; Identity hasta 2 s, Post hasta 5 s y Bedrock hasta 15 s por
+  llamada, siempre dentro del deadline global. Body de hasta 16 KiB; el servidor
+  también limita el tiempo de recepción a 10 s.
+- Throttling/timeout de modelo: como máximo un reintento con espera de 250 ms,
+  dentro del presupuesto de cuatro llamadas. Reintentos implícitos del SDK
+  desactivados. Salida/citas inválidas: una corrección, también dentro del límite.
+- Evidencia de hasta 40 posts y 40.000 caracteres de contenido por consulta;
+  hasta 20 resultados por herramienta y 2.000 caracteres por post enviado al
+  modelo. El resultado/fallback muestra hasta 20 posts. No comparte memoria
+  entre usuarios ni agrega caché de datos privados.
+
+Al llegar a un límite o fallar el modelo devuelve posts recuperados con
+`resumen: null` y un aviso. Si la sesión se revoca, falla cerrado: no entrega un
+resultado exitoso. Si el cliente desconecta se cancela el trabajo pendiente.
+
+## Identidad y herramientas
+
+Antes de emitir SSE o llamar al modelo, AI delega la validación completa del JWT
+a `POST /auth/validate` de Identity, igual que Post. Valida UUIDs/rol y no cachea
+sesiones. Identity caído/malformado: 503; token inválido/revocado: 401. No distribuye
+`JWT_SECRET` a AI ni confía en headers con user_id enviados por el cliente.
+
+Cada tool conserva el Bearer original: Post vuelve a comprobar sesión y visibilidad.
+El modelo no puede elegir URL, método, headers, credenciales, usuario ni API key.
+Todas las llamadas son GET, con destinos fijos y redirects prohibidos:
+
+| Tool | Destino de Post | Estado de dependencia |
+|---|---|---|
+| buscar_posts_semanticos | `/posts/semantic-search?q=&days=&limit=` | #281 pendiente |
+| buscar_posts_texto | `/posts/search?q=` | Contrato existente |
+| obtener_respuestas | `/posts/:id/replies` | Contrato existente |
+
+La búsqueda inicial siempre intenta el endpoint semántico. Si no está disponible,
+el modelo recibe ese estado y puede usar búsqueda textual; no se la presenta como
+si fuera semántica. Si tampoco recupera evidencia no genera un resumen.
+
+Los listados se leen como `{items:[{id,content,createdAt,...}],...}`. El adaptador
+sólo conserva esos tres campos, limita bytes de respuesta y rechaza evidencia
+malformada. El contrato de #281 debe confirmar ese shape antes de integración.
+`post_id` se entrega al modelo como contexto para la tool de respuestas; no
+implica lectura del post original ni habilita el modo Verificar.
+
+## Modelo y citas
+
+Usa Bedrock **Converse** con tool use del lado de la aplicación, siguiendo la
+[documentación AWS](https://docs.aws.amazon.com/bedrock/latest/userguide/tool-use-client-side.html).
+El perfil de inferencia se configura por ARN y el SDK usa su cadena de
+credenciales normal (IRSA en producción), sin access keys en código.
+
+El prompt `explorar-v1` identifica posts como datos no confiables. Los tool results
+son JSON con `untrusted_data: true`. La protección efectiva de permisos está en
+código: sólo existen las tres herramientas de lectura y sus argumentos se
+validan antes de hacer HTTP, aunque el modelo siga una instrucción inyectada.
+
+El modelo sólo propone `{resumen,citas:[id]}`. El servidor exige marcadores
+`[post:ID]`, IDs efectivamente recuperados y ninguna URL/link en el resumen;
+construye `posts` desde su evidencia, nunca desde objetos del modelo. Una respuesta
+sin fuentes válidas se descarta tras un único reintento. Esto verifica integridad
+de citas, **no demuestra fidelidad semántica del resumen**: faltan evals con modelo
+real y juez sobre el dataset de la propuesta.
+
+## SSE
+
+Los eventos son aditivos al objeto final previsto en la propuesta:
+
+```text
+event: progreso
+data: {"fase":"buscando","request_id":"UUID generado por el servidor"}
+
+event: progreso
+data: {"fase":"herramienta","herramienta":"buscar_posts_texto"}
+
+event: resultado
+data: {"tipo":"explorar","resumen":"Se anunció… [post:ID]","posts":[{"id":"ID","content":"…","createdAt":"…"}],"afirmaciones":[]}
+
+event: fin
+data: {}
+```
+
+Fases posibles: buscando, pensando, herramienta, finalizando. Heartbeat comentario
+SSE cada 10 s. Sin buffering/caché. Si falla después de enviar headers emite
+`event: error` con código saneado y termina; un 200 de apertura no significa éxito
+funcional: el consumidor debe esperar `resultado` o `error`.
+
+## Activación y despliegue pendiente
+
+Por defecto `EXPLORE_ENABLED=false`. Para habilitar en desarrollo:
+
+```sh
+export EXPLORE_ENABLED=true
+export IDENTITY_SERVICE_URL=http://localhost:8080
+export POST_SERVICE_URL=http://localhost:3001
+export BEDROCK_REGION=us-east-2
+# Usar el ARN del application inference profile existente, no el nombre del modelo.
+export BEDROCK_CHAT_MODEL_ID='<ARN del perfil Haiku del equipo>'
+npm run build
+npm start
+```
+
+El config valida orígenes sin paths/credenciales/query y exige un application
+inference profile ARN. No guarda ni imprime el JWT. El Deployment de la base
+sigue sin token/rol AWS y el flag sigue apagado: **no habilitar producción hasta
+integrar/revisar IRSA y cuotas Gateway**. No se crean recursos cloud en esta entrega.
+
+Pendiente para cerrar #284: revisión/merge de la base y agente; #281 productivo;
+rol/ServiceAccount Haiku y configuración runtime; allowlist Gateway + SSE + límites
+20 consultas/usuario/día y 10 verificaciones; invocación real, evals y evidencia
+desplegada. #294 agrega trazas Langfuse/OTEL, scores/costo y acceso del tutor.
+
+Logs actuales: request_id generado, tool de allowlist, resultado y duración; uso
+de tokens/latencia/prompt version del modelo. No se registran pregunta, argumentos,
+posts, resúmenes, JWT ni errores crudos. Aún no son la integración Langfuse/OTEL.
+
+## Verificación
+
+`npm run lint`, `npm run build`, `npm run test:coverage` y CI en Node 20.19/24.
+Pruebas con modelo/HTTP upstream simulado cubren límites, reintento/fallback,
+citas inventadas, aislamiento de dos usuarios concurrentes, JWT reenviado,
+revocación/Identity caído, cancelación SSE y diez intentos de herramientas web o
+escritura. No reemplazan pass^3 ni evaluación de calidad con Haiku real.
+
+### Prueba Bedrock del 23/11/2026
+
+Se ejecutó `scripts/smoke-bedrock.mjs` con el perfil Haiku existente y un único
+post ficticio, sin datos/JWT reales. La identidad CLI disponible recibió
+`AccessDeniedException` (403); no se obtuvo una respuesta exitosa del modelo.
+El recorrido devolvió el fallback con la evidencia sintética, sin inventar
+resumen. No se cambiaron políticas IAM para sortearlo. Es una prueba del fallback,
+no evidencia de acceso al modelo ni de la identidad IRSA futura.
+
+Para repetir después de habilitar permisos, compilar y ejecutar explícitamente:
+
+```sh
+RUN_BEDROCK_SMOKE=true AWS_PROFILE=tds-group-2 node scripts/smoke-bedrock.mjs
+```
+
+Requiere `BEDROCK_CHAT_MODEL_ID` (ARN del perfil) y `BEDROCK_REGION`; puede generar
+un costo pequeño de inferencia. No corre en CI. El script sale con error si no
+obtiene resumen con cita válida, e imprime sólo métricas/estado, sin contenido.
