@@ -1,0 +1,48 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        node: ['20.19', '24']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run build
+      - run: npm run test:coverage
+      - uses: actions/upload-artifact@v4
+        with:
+          name: coverage-node-${{ matrix.node }}
+          path: coverage/
+  container:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build runtime image
+        run: docker build --target runtime -t ai-service:test .
+      - name: Probe container and stop gracefully
+        run: |
+          set -euo pipefail
+          docker run -d --name ai-smoke --read-only --cap-drop ALL --security-opt no-new-privileges \
+            -e APP_VERSION="$GITHUB_SHA" -p 127.0.0.1:3000:3000 ai-service:test
+          trap 'docker logs ai-smoke; docker rm -f ai-smoke' EXIT
+          curl --fail --retry 20 --retry-all-errors --retry-delay 1 http://127.0.0.1:3000/ready > /tmp/ready.json
+          python3 -c 'import json,os; d=json.load(open("/tmp/ready.json")); assert d["version"]==os.environ["GITHUB_SHA"] and d["capabilities"]==[]'
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:3000/api/ai/assistant)" = 405
+          docker stop --time 15 ai-smoke
+          test "$(docker inspect -f '{{.State.ExitCode}}' ai-smoke)" = 0

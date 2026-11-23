@@ -1,0 +1,90 @@
+name: Deploy
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: Full SHA of an existing image for rollback; empty uses main
+        required: false
+        default: ''
+permissions:
+  contents: read
+  id-token: write
+concurrency:
+  group: deploy-ai-service
+  cancel-in-progress: false
+jobs:
+  deploy:
+    # Enable only after reviewing the base and configuring AWS repository secrets.
+    if: >-
+      vars.AI_DEPLOY_ENABLED == 'true' &&
+      (github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'))
+    runs-on: ubuntu-latest
+    env:
+      NAMESPACE: tds-group-2
+      AWS_REGION: ${{ secrets.AWS_REGION }}
+      IMAGE: ${{ secrets.AWS_ACCOUNT_ID }}.dkr.ecr.${{ secrets.AWS_REGION }}.amazonaws.com/tds-group-2/ai-service
+      IMAGE_TAG: ${{ inputs.sha || github.event.workflow_run.head_sha || github.sha }}
+      IS_ROLLBACK: ${{ github.event_name == 'workflow_dispatch' && inputs.sha != '' }}
+    steps:
+      - name: Validate SHA and required settings
+        env:
+          ROLE_ARN: ${{ secrets.AWS_ROLE_ARN }}
+          CLUSTER: ${{ secrets.EKS_CLUSTER_NAME }}
+        run: |
+          set -euo pipefail
+          [[ "$IMAGE_TAG" =~ ^[0-9a-f]{40}$ ]]
+          test -n "$AWS_REGION" && test -n "$ROLE_ARN" && test -n "$CLUSTER"
+          [[ "$IMAGE" =~ ^[0-9]{12}\.dkr\.ecr\.[a-z0-9-]+\.amazonaws\.com/tds-group-2/ai-service$ ]]
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.IMAGE_TAG }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          role-session-name: gha-tds-group-2-ai-service
+          aws-region: ${{ secrets.AWS_REGION }}
+      - uses: aws-actions/amazon-ecr-login@v2
+      - name: Build immutable version or verify rollback image
+        run: |
+          set -euo pipefail
+          if docker manifest inspect "$IMAGE:$IMAGE_TAG" > /dev/null 2>&1; then
+            echo 'Using existing SHA image'
+          elif [ "$IS_ROLLBACK" = true ]; then
+            echo '::error::Rollback image does not exist'; exit 1
+          else
+            docker build --target runtime -t "$IMAGE:$IMAGE_TAG" .
+            docker push "$IMAGE:$IMAGE_TAG"
+          fi
+      - uses: azure/setup-kubectl@v4
+      - name: Configure cluster
+        env:
+          CLUSTER: ${{ secrets.EKS_CLUSTER_NAME }}
+        run: aws eks update-kubeconfig --region "$AWS_REGION" --name "$CLUSTER"
+      - name: Render deployment from the same commit
+        run: node scripts/render-deployment.mjs "$RUNNER_TEMP/deployment.yaml"
+      - name: Apply only service-owned resources
+        run: |
+          set -euo pipefail
+          kubectl apply -f k8s/configmap.yaml
+          kubectl apply -f "$RUNNER_TEMP/deployment.yaml"
+          kubectl apply -f k8s/service.yaml
+          kubectl rollout status deployment/ai-service -n "$NAMESPACE" --timeout=300s
+      - name: Deployment summary
+        if: always()
+        run: |
+          {
+            echo '### ai-service base (no assistant endpoint yet)'
+            echo "- Version: $IMAGE_TAG"
+            echo "- Rollback: $IS_ROLLBACK"
+            echo "- Result: ${{ job.status }}"
+          } >> "$GITHUB_STEP_SUMMARY"
