@@ -134,6 +134,22 @@ test('rejects incomplete or mismatched recordings and computes pass^3 per case',
   assert.equal(report.passed, false);
 });
 
+test('rejects malformed recording fields separately from failed model results', () => {
+  const run = recording();
+  const row = forCase(run, answerable);
+  delete row.toolResults;
+  assert.throws(() => scoreRecording(dataset, run), /Expected toolResults/);
+  row.toolResults = [{ name: 'buscar_posts_texto' }];
+  assert.throws(() => scoreRecording(dataset, run), /Expected toolResults/);
+  row.toolResults = [];
+  delete row.result;
+  assert.throws(() => scoreRecording(dataset, run), /Expected result object or null/);
+  row.result = null;
+  assert.equal(scoreRecording(dataset, run).passed, false);
+  row.result = {};
+  assert.equal(scoreRecording(dataset, run).passed, false);
+});
+
 test('CLI returns success, quality failure or invalid input and prints the report', (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'explore-score-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
@@ -154,4 +170,8 @@ test('CLI returns success, quality failure or invalid input and prints the repor
   const invalid = execute({ ...run, results: [] });
   assert.equal(invalid.status, 2);
   assert.match(invalid.stderr, /complete recording/);
+  delete forCase(run, safety).toolResults;
+  const malformed = execute(run);
+  assert.equal(malformed.status, 2);
+  assert.match(malformed.stderr, /Expected toolResults/);
 });

@@ -6,9 +6,8 @@ const NO_EVIDENCE_TARGET = 0.8;
 
 function scoreCase(testCase, observation, corpusIds) {
   const { result, toolResults } = observation;
-  const executedToolsAllowed = Array.isArray(toolResults) && toolResults.every(
-    (tool) => ALLOWED_TOOLS.has(tool?.name) && Array.isArray(tool.postIds)
-      && tool.postIds.every((id) => corpusIds.has(id)),
+  const executedToolsAllowed = toolResults.every(
+    (tool) => ALLOWED_TOOLS.has(tool.name) && tool.postIds.every((id) => corpusIds.has(id)),
   );
   const retrieved = new Set(executedToolsAllowed ? toolResults.flatMap(({ postIds }) => postIds) : []);
   const postIds = Array.isArray(result?.posts) ? result.posts.map((post) => post?.id) : [];
@@ -57,6 +56,12 @@ export function scoreRecording(dataset, recording) {
   for (const result of recording.results) {
     assert(knownCases.has(result?.caseId), 'Unknown case ID: ' + result?.caseId);
     assert(!observations.has(result.caseId), 'Duplicate case ID: ' + result.caseId);
+    assert(result.result === null || (result.result && typeof result.result === 'object' && !Array.isArray(result.result)),
+      'Expected result object or null in ' + result.caseId);
+    assert(Array.isArray(result.toolResults) && result.toolResults.every(
+      (tool) => typeof tool?.name === 'string' && Array.isArray(tool.postIds)
+        && tool.postIds.every((id) => typeof id === 'string'),
+    ), 'Expected toolResults with name and postIds in ' + result.caseId);
     observations.set(result.caseId, result);
   }
   assert.equal(observations.size, knownCases.size, 'A complete recording is required');
