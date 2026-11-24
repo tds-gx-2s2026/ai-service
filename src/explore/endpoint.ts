@@ -43,6 +43,8 @@ export function parseQuestion(value: unknown): { pregunta: string; postId?: stri
 export async function handleExplore(req: IncomingMessage, res: ServerResponse, endpoint: ExploreEndpoint, draining?: AbortSignal): Promise<void> {
   const disconnected = new AbortController();
   const signal = AbortSignal.any([disconnected.signal, ...(draining ? [draining] : []), AbortSignal.timeout(45_000)]);
+  // Reserve 2.5s of the total 45s deadline for final Identity validation.
+  const generationSignal = AbortSignal.any([signal, AbortSignal.timeout(42_500)]);
   const close = () => disconnected.abort();
   res.once('close', close);
   let heartbeat: ReturnType<typeof setInterval> | undefined;
@@ -62,7 +64,7 @@ export async function handleExplore(req: IncomingMessage, res: ServerResponse, e
     heartbeat = setInterval(() => { if (!res.destroyed) res.write(': keepalive\n\n'); }, 10_000);
     heartbeat.unref();
     emit('progreso', { fase: 'buscando', request_id: requestId });
-    const result = await endpoint.explore(input.pregunta, input.postId, req.headers.authorization!, signal,
+    const result = await endpoint.explore(input.pregunta, input.postId, req.headers.authorization!, generationSignal,
       (progress) => emit('progreso', progress), requestId);
     signal.throwIfAborted();
     const currentSubject = await endpoint.authenticate(req.headers.authorization, signal);
