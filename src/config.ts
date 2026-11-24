@@ -18,13 +18,15 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
   if (enabled === 'false') return { port: Number(value), version };
   const region = env.BEDROCK_REGION ?? '';
   const modelId = env.BEDROCK_CHAT_MODEL_ID ?? '';
-  if (!/^[a-z]{2}-[a-z]+-\d$/.test(region) ||
-      !/^arn:aws:bedrock:[a-z0-9-]+:\d{12}:application-inference-profile\/[a-zA-Z0-9]+$/.test(modelId)) {
+  if (!/^[a-z]{2}(?:-[a-z]+)+-\d$/.test(region) ||
+      !/^arn:aws(?:-us-gov|-cn)?:bedrock:[a-z0-9-]+:\d{12}:application-inference-profile\/[a-zA-Z0-9]+$/.test(modelId)) {
     throw new Error('Explore requires a Bedrock application inference profile ARN and region');
   }
+  if (modelId.split(':')[3] !== region) throw new Error('Bedrock profile region must match BEDROCK_REGION');
   const serviceUrl = (name: string): string => {
     const value = env[name] ?? '';
-    const url = new URL(value);
+    let url: URL;
+    try { url = new URL(value); } catch { throw new Error(`Invalid ${name}`); }
     if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.search || url.hash || url.pathname !== '/') {
       throw new Error(`Invalid ${name}`);
     }

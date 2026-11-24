@@ -114,6 +114,7 @@ export function createExplorer(model: Model, tools: PostTools, audit: Audit = ()
           continue;
         }
         const text = reply.content.flatMap((block) => 'text' in block ? [block.text] : []).join('');
+        if (/^\s*\{\s*\}\s*$/.test(text)) return fallback('No se encontró evidencia suficiente para generar un resumen.');
         const answer = validateAnswer(text, evidence);
         if (answer) { progress({ fase: 'finalizando' }); return answer; }
         if (++invalid > 1) return fallback('Se descartó el resumen porque sus citas o formato no eran válidos.');
