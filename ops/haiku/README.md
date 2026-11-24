@@ -12,4 +12,7 @@ Estos archivos son una propuesta revisable; no se aplican desde CD ni crean recu
 
 No ampliar el rol de Post ni el compartido S3. La ServiceAccount `post-service-sa`, ya creada por la cátedra, es independiente.
 
-Auditoría 2026-11-24: no existe `ai-service-sa` ni el rol dedicado; el perfil Haiku está ACTIVE, pero el smoke con el perfil CLI del grupo devuelve AccessDeniedException (403). Falta comprobar la invocación con la futura identidad runtime. Los templates no contienen credenciales y no otorgan acceso hasta que el operador los apruebe y aplique.
+Auditoría inicial 2026-11-24: no existía `ai-service-sa` ni el rol dedicado; el perfil Haiku está ACTIVE, pero el smoke con el perfil CLI del grupo devuelve AccessDeniedException (403). Falta comprobar la invocación con la futura identidad runtime. Los templates no contienen credenciales y no otorgan acceso hasta que el operador los apruebe y aplique.
+
+
+Actualización 24/11, tras autorización explícita de Fran: se creó el rol `tds-group-2-ai-haiku` con el boundary y la confianza exactos de estos templates. Se creó y adjuntó únicamente `tds-group-2-ai-haiku-invoke`; lectura posterior confirmó un solo adjunto, sin S3/SQS/administración. La ServiceAccount todavía debe aplicarla el operador. No recrear el rol/política ya existentes; verificar su documento antes de cambios. La política no demuestra permiso efectivo del boundary ni invocación runtime: falta el smoke desde un pod con ai-service-sa.
