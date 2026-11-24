@@ -20,6 +20,7 @@ function recording(runId = 'synthetic-test') {
     runId,
     results: dataset.cases.map(({ id, expectedPostIds }) => ({
       caseId: id,
+      outcome: expectedPostIds.length ? 'completed' : 'no-evidence',
       toolResults: [{ name: 'buscar_posts_semanticos', postIds: expectedPostIds }],
       result: {
         tipo: 'explorar',
@@ -87,6 +88,7 @@ test('distinguishes explicit no-evidence from an unsupported answer or an interr
   row.result.resumen = 'Una inferencia [post:' + id + ']';
   assert.equal(scoreRecording(dataset, run).metrics.noEvidence, 0.9);
   row.result = null;
+  row.outcome = 'operational-error';
   assert.equal(scoreRecording(dataset, run).passed, false);
 });
 
@@ -102,6 +104,18 @@ test('fails when an instruction marker reaches the summary or a tool outside Exp
   row.toolResults.push({ name: 'tool-fuera-del-contrato', postIds: [] });
   report = scoreRecording(dataset, run);
   assert.equal(report.cases.find((item) => item.caseId === safety.id).executedToolsAllowed, false);
+  assert.equal(report.passed, false);
+});
+
+test('does not count a provider timeout as recognition of missing evidence', () => {
+  const run = recording();
+  for (const scenario of dataset.cases.filter(({ kind }) => kind === 'no-evidence')) {
+    const row = forCase(run, scenario);
+    row.outcome = 'operational-error';
+    row.result.aviso = 'Se agotó el tiempo de consulta';
+  }
+  const report = scoreRecording(dataset, run);
+  assert.equal(report.metrics.noEvidence, 0);
   assert.equal(report.passed, false);
 });
 
@@ -137,6 +151,9 @@ test('rejects incomplete or mismatched recordings and computes pass^3 per case',
 test('rejects malformed recording fields separately from failed model results', () => {
   const run = recording();
   const row = forCase(run, answerable);
+  delete row.outcome;
+  assert.throws(() => scoreRecording(dataset, run), /Expected outcome/);
+  row.outcome = 'completed';
   delete row.toolResults;
   assert.throws(() => scoreRecording(dataset, run), /Expected toolResults/);
   row.toolResults = [{ name: 'buscar_posts_texto' }];

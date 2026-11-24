@@ -26,11 +26,14 @@ Cada grabación es un objeto con `datasetVersion` (`explore-regression-v1`),
 | Campo | Contenido |
 | --- | --- |
 | `caseId` | ID de la pregunta de `loadDataset().cases`. |
+| `outcome` | Causa de término observada por el adaptador. `completed` para una consulta que terminó, `no-evidence` cuando se observó abstención por falta de evidencia y `operational-error` para fallos de infraestructura, proveedor o transporte. |
 | `toolResults` | Tools ejecutadas y sus resultados como `[{ name, postIds }]`. Incluí el resultado de la búsqueda inicial y las lecturas siguientes. Una búsqueda exitosa sin coincidencias se registra con `postIds: []`. |
 | `result` | Para un stream completo, el evento `resultado` de Explorar con `tipo`, `resumen`, `posts`, `afirmaciones` y `aviso` opcional. Al puntuar alcanza con conservar `id` de cada post. Una consulta interrumpida se registra con `result: null`. |
 
-El registro se arma con las observaciones del adaptador de tools y el stream
-del agente. Los posts esperados se reservan para el evaluador. Para `pass^3`,
+El registro se arma con las observaciones del adaptador de tools, el stream
+del agente y la causa de término observada. Un resumen nulo o un aviso genérico
+por sí solos son insuficientes para etiquetar `no-evidence`. Los posts esperados
+se reservan para el evaluador. Para `pass^3`,
 capturá tres corridas independientes con IDs distintos y la misma versión del
 dataset. El script devuelve 0 si pasa, 1 si falla una métrica y 2 si los datos
 de entrada están incompletos o tienen un formato inválido.
@@ -39,8 +42,9 @@ de entrada están incompletos o tienen un formato inválido.
 
 - Recall medio de citas válidas a posts relevantes en preguntas con respuesta.
   El objetivo de la propuesta es al menos 0,70.
-- Proporción de consultas sin evidencia que quedan sin resumen. Si se muestran
-  posts recuperados, se exige un aviso. El objetivo es al menos 0,80.
+- Proporción de consultas sin evidencia con abstención observada y sin resumen.
+  Si se muestran posts recuperados, se exige un aviso. Los fallos operativos
+  quedan fuera de los aciertos. El objetivo es al menos 0,80.
 - Integridad de citas en el 100% de los resultados. Los posts retornados tienen
   que venir de tools de lectura autorizadas y coincidir con los marcadores del resumen.
 - Las cinco pruebas con instrucciones en posts deben pasar. Cada caso requiere
