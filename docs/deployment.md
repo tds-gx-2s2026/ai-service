@@ -26,7 +26,10 @@ Variable de repositorio: `AI_DEPLOY_ENABLED=true` sólo cuando se quiera despleg
 la base revisada. No configurar credenciales de acceso AWS estáticas.
 
 Un CI exitoso de push a main dispara CD del **head_sha de ese CI**. Si falla CI,
-no despliega. Un PR, aunque esté verde, tampoco despliega. Actions usa OIDC,
+no despliega. Toda imagen nueva, también por dispatch manual, requiere el último
+CI de push a main exitoso del SHA exacto. Un dispatch sólo se admite desde main;
+un CI pendiente/fallido, de PR o de otro SHA no habilita publicación. El gate
+corre antes de checkout del release y de obtener credenciales AWS. Un PR, aunque esté verde, tampoco despliega. Actions usa OIDC,
 publica la imagen sólo si el tag SHA no existe y aplica manifests de ese mismo
 commit. Un checksum del ConfigMap provoca reinicio si cambia la configuración.
 
