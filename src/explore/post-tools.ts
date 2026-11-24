@@ -60,7 +60,7 @@ export function createPostTools(postUrl: string, fetcher = fetch): PostTools {
           headers: { authorization, accept: 'application/json' },
         });
       } catch { throw new ServiceError(503, 'post_unavailable'); }
-      if (response.status === 401 || response.status === 403) {
+      if (response.status === 401) {
         await response.body?.cancel();
         throw new ServiceError(401, 'invalid_token');
       }

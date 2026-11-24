@@ -1,0 +1,26 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "OnlyHaikuApplicationProfile",
+      "Effect": "Allow",
+      "Action": "bedrock:InvokeModel",
+      "Resource": "arn:aws:bedrock:us-east-2:${AWS_ACCOUNT_ID}:application-inference-profile/${HAIKU_PROFILE_ID}"
+    },
+    {
+      "Sid": "OnlyModelsThroughHaikuProfile",
+      "Effect": "Allow",
+      "Action": "bedrock:InvokeModel",
+      "Resource": [
+        "arn:aws:bedrock:us-east-1::foundation-model/anthropic.claude-haiku-5-5",
+        "arn:aws:bedrock:us-east-2::foundation-model/anthropic.claude-haiku-5-5",
+        "arn:aws:bedrock:us-west-2::foundation-model/anthropic.claude-haiku-5-5"
+      ],
+      "Condition": {
+        "ArnEquals": {
+          "bedrock:InferenceProfileArn": "arn:aws:bedrock:us-east-2:${AWS_ACCOUNT_ID}:application-inference-profile/${HAIKU_PROFILE_ID}"
+        }
+      }
+    }
+  ]
+}

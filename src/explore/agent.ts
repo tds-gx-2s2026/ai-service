@@ -21,10 +21,10 @@ export async function bounded<T>(work: Promise<T>, signal: AbortSignal): Promise
 }
 export function validateAnswer(text: string, evidence: Map<string, PostEvidence>): ExploreOutput | null {
   try {
-    const value: unknown = JSON.parse(text);
+    const value: unknown = JSON.parse(text.trim().replace(/^```(?:json)?\s*\n([\s\S]*?)\n```$/i, '$1'));
     if (!record(value) || Object.keys(value).some((key) => !['resumen', 'citas'].includes(key)) ||
         typeof value.resumen !== 'string' || value.resumen.length < 1 || value.resumen.length > 4000 ||
-        /(?:https?|ftp|file|javascript|data|mailto):|www\.|\]\s*\(/i.test(value.resumen) || !Array.isArray(value.citas) ||
+        /\b(?:https?|ftp|file|javascript|data|mailto):|\bwww\.|\]\s*\(/i.test(value.resumen.replace(/\[post:[a-f0-9]{24}\]/gi, '')) || !Array.isArray(value.citas) ||
         value.citas.length < 1 || value.citas.length > 20) return null;
     const ids = value.citas;
     if (ids.some((id) => typeof id !== 'string' || !evidence.has(id))) return null;
@@ -53,6 +53,7 @@ export function createExplorer(model: Model, tools: PostTools, audit: Audit = ()
         const found = await bounded(tools.execute(call, authorization, signal), signal);
         const posts: PostEvidence[] = [];
         for (const post of found.slice(0, 20)) {
+          if (evidence.has(post.id)) continue;
           if (contextChars >= 40_000 || (evidence.size >= 40 && !evidence.has(post.id))) break;
           const kept = { ...post, content: post.content.slice(0, Math.min(2000, 40_000 - contextChars)) };
           contextChars += kept.content.length;
@@ -65,7 +66,6 @@ export function createExplorer(model: Model, tools: PostTools, audit: Audit = ()
         throw error;
       }
     };
-    progress({ fase: 'buscando' });
     const messages: Message[] = [{ role: 'user', content: [{ text: JSON.stringify({ pregunta: question, post_id: postId ?? null }) }] }];
     try {
       // Always collect a semantic fallback before asking the model to summarize.
@@ -94,6 +94,7 @@ export function createExplorer(model: Model, tools: PostTools, audit: Audit = ()
         }
         const calls = reply.content.flatMap((block) => 'call' in block ? [block.call] : []);
         if (calls.length) {
+          if (round + 1 === LIMITS.modelCalls) return fallback('Se alcanzó el límite de rondas del agente.');
           // No side effects before validating the complete tool batch.
           if (calls.length > LIMITS.toolsPerRound || calls.some((call) => !/^[a-zA-Z0-9_-]{1,64}$/.test(call.id)) ||
               new Set(calls.map((call) => call.id)).size !== calls.length) {

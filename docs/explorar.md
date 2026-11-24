@@ -157,3 +157,12 @@ RUN_BEDROCK_SMOKE=true AWS_PROFILE=tds-group-2 node scripts/smoke-bedrock.mjs
 Requiere `BEDROCK_CHAT_MODEL_ID` (ARN del perfil) y `BEDROCK_REGION`; puede generar
 un costo pequeño de inferencia. No corre en CI. El script sale con error si no
 obtiene resumen con cita válida, e imprime sólo métricas/estado, sin contenido.
+
+
+## Correcciones de revisión — 2026-11-24
+
+La sesión se consulta nuevamente en Identity al finalizar la generación, antes de emitir resultado/fin. Una revocación o indisponibilidad impide entregar la respuesta. Un 403 de Post es una herramienta no disponible y no equivale a un token inválido. Al drenar el proceso se cancelan las consultas abiertas y se emite un error SSE `draining`.
+
+Los posts repetidos conservan su primera versión y no consumen nuevamente el presupuesto de contexto. No se ejecutan herramientas solicitadas en la última ronda, porque no queda una llamada de modelo para utilizarlas.
+
+La solicitud de identidad runtime y permisos mínimos está en [ops/haiku](../ops/haiku/README.md). El smoke real del 24/11 devolvió 403 con las credenciales CLI; no es una prueba aprobada de Haiku.

@@ -1,17 +1,22 @@
 import { createServer, type Server } from 'node:http';
 import type { Config } from './config.js';
+import { ServiceError } from './explore/types.js';
 import { handleExplore, type ExploreEndpoint } from './explore/endpoint.js';
 
 // The assistant remains private/disabled until its dependencies are configured.
 export function createApp(config: Config, endpoint?: ExploreEndpoint): { server: Server; drain: () => void } {
   let ready = true;
+  const draining = new AbortController();
   const server = createServer((req, res) => {
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('X-Content-Type-Options', 'nosniff');
-    if (req.url === '/ai/assistant' && req.method === 'POST' && endpoint) {
+    const path = (req.url ?? '/').split('?')[0]!.replace(/\/$/, '');
+    if (path === '/ai/assistant') {
+      if (!endpoint) { res.writeHead(404); res.end(JSON.stringify({ error: 'not_found' })); return; }
+      if (req.method !== 'POST') { res.writeHead(405, { Allow: 'POST' }); res.end(JSON.stringify({ error: 'method_not_allowed' })); return; }
       if (!ready) { res.writeHead(503); res.end(JSON.stringify({ error: 'draining' })); return; }
-      void handleExplore(req, res, endpoint);
+      void handleExplore(req, res, endpoint, draining.signal);
       return;
     }
     if (req.method !== 'GET' && req.method !== 'HEAD') {
@@ -19,7 +24,6 @@ export function createApp(config: Config, endpoint?: ExploreEndpoint): { server:
       res.end(JSON.stringify({ error: 'method_not_allowed' }));
       return;
     }
-    const path = (req.url ?? '/').split('?')[0];
     if (path !== '/health' && path !== '/ready') {
       res.writeHead(404);
       res.end(JSON.stringify({ error: 'not_found' }));
@@ -37,7 +41,7 @@ export function createApp(config: Config, endpoint?: ExploreEndpoint): { server:
   server.requestTimeout = 10_000;
   server.headersTimeout = 10_000;
   server.keepAliveTimeout = 5_000;
-  return { server, drain: () => { ready = false; } };
+  return { server, drain: () => { ready = false; draining.abort(new ServiceError(503, 'draining')); } };
 }
 
 // Idempotent shutdown: stop accepting traffic and bound in-flight requests.

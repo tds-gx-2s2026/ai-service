@@ -40,9 +40,9 @@ export function parseQuestion(value: unknown): { pregunta: string; postId?: stri
   }
   return { pregunta: value.pregunta.trim(), ...(typeof value.post_id === 'string' ? { postId: value.post_id } : {}) };
 }
-export async function handleExplore(req: IncomingMessage, res: ServerResponse, endpoint: ExploreEndpoint): Promise<void> {
+export async function handleExplore(req: IncomingMessage, res: ServerResponse, endpoint: ExploreEndpoint, draining?: AbortSignal): Promise<void> {
   const disconnected = new AbortController();
-  const signal = AbortSignal.any([disconnected.signal, AbortSignal.timeout(45_000)]);
+  const signal = AbortSignal.any([disconnected.signal, ...(draining ? [draining] : []), AbortSignal.timeout(45_000)]);
   const close = () => disconnected.abort();
   res.once('close', close);
   let heartbeat: ReturnType<typeof setInterval> | undefined;
@@ -54,7 +54,7 @@ export async function handleExplore(req: IncomingMessage, res: ServerResponse, e
       throw new ServiceError(401, 'invalid_token');
     }
     // Validate JWT via Identity before body processing, model access or SSE headers.
-    await endpoint.authenticate(req.headers.authorization, signal);
+    const subject = await endpoint.authenticate(req.headers.authorization, signal);
     const input = parseQuestion(await body(req, signal));
     const requestId = randomUUID();
     res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no' });
@@ -64,6 +64,10 @@ export async function handleExplore(req: IncomingMessage, res: ServerResponse, e
     emit('progreso', { fase: 'buscando', request_id: requestId });
     const result = await endpoint.explore(input.pregunta, input.postId, req.headers.authorization!, signal,
       (progress) => emit('progreso', progress), requestId);
+    signal.throwIfAborted();
+    const currentSubject = await endpoint.authenticate(req.headers.authorization, signal);
+    signal.throwIfAborted();
+    if (currentSubject !== subject) throw new ServiceError(401, 'invalid_token');
     emit('resultado', result);
     emit('fin', {});
     res.end();

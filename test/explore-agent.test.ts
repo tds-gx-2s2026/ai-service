@@ -45,7 +45,7 @@ describe('bounded read-only exploration', () => {
     const tools = { execute: vi.fn().mockResolvedValue([post]) };
     const output = await run(model, tools);
     expect(model.converse).toHaveBeenCalledTimes(4);
-    expect(tools.execute).toHaveBeenCalledTimes(5);
+    expect(tools.execute).toHaveBeenCalledTimes(4);
     expect(output.resumen).toBeNull(); expect(output.aviso).toContain('rondas');
   });
   it.each([
@@ -148,5 +148,21 @@ describe('injection regression: no write/web tool can execute', () => {
     expect(fetcher).toHaveBeenCalledTimes(1);
     expect(fetcher.mock.calls[0]![1].method).toBe('GET');
     expect(fetcher.mock.calls[0]![0]).toMatch(/^http:\/\/post-service:3000\/posts\/semantic-search/);
+  });
+});
+
+describe('review regressions', () => {
+  it('accepts cited parentheses, metadata text and a single JSON code fence', () => {
+    const summary = `metadata: clase [post:${post.id}] (martes).`;
+    const json = JSON.stringify({ resumen: summary, citas: [post.id] });
+    expect(validateAnswer(json, new Map([[post.id, post]]))?.resumen).toBe(summary);
+    expect(validateAnswer('```json\n' + json + '\n```', new Map([[post.id, post]]))?.resumen).toBe(summary);
+  });
+  it('preserves the first snapshot and sends repeated evidence only once', async () => {
+    const execute = vi.fn().mockResolvedValueOnce([post]).mockResolvedValueOnce([{ ...post, content: 'changed' }]);
+    const converse = vi.fn().mockResolvedValueOnce({ content: [{ call }] }).mockResolvedValue(success);
+    const result = await run({ converse }, { execute });
+    expect(result.posts).toEqual([post]);
+    expect(converse.mock.calls[1]![0][4].content[0].result.posts).toEqual([]);
   });
 });

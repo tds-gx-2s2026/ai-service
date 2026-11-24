@@ -31,9 +31,32 @@ describe('private assistant SSE endpoint', () => {
     const stream = await response.text();
     expect(stream).toContain('event: progreso'); expect(stream).toContain('event: resultado'); expect(stream).toContain('event: fin');
     expect(stream).not.toContain('Bearer');
-    expect(api.authenticate).toHaveBeenCalledTimes(1);
+    expect(api.authenticate).toHaveBeenCalledTimes(2);
     expect(api.explore.mock.calls[0]!.slice(0,3)).toEqual(['¿Hay clases?', undefined, 'Bearer user']);
     expect((await (await fetch(url + '/health')).json()).capabilities).toEqual(['explorar']);
+  });
+  it('withholds results when Identity revokes the session during generation', async () => {
+    const api = endpoint();
+    api.authenticate.mockResolvedValueOnce('trusted-user').mockRejectedValueOnce(new ServiceError(401, 'invalid_token'));
+    const { url } = await start(api);
+    const stream = await (await send(url, '{"pregunta":"hola"}')).text();
+    expect(stream).toContain('invalid_token');
+    expect(stream).not.toContain('event: resultado');
+    expect(stream).not.toContain('event: fin');
+  });
+  it('cancels in-flight generation with a terminal draining event', async () => {
+    const api = endpoint();
+    let started!: () => void;
+    const running = new Promise<void>((resolve) => { started = resolve; });
+    api.explore.mockImplementation((_q, _p, _a, signal: AbortSignal) => new Promise((_, reject) => {
+      signal.addEventListener('abort', () => reject(signal.reason), { once: true }); started();
+    }));
+    const { url, drain } = await start(api);
+    const response = await send(url, '{"pregunta":"hola"}');
+    await running; drain();
+    const stream = await response.text();
+    expect(stream).toContain('draining'); expect(stream).toContain('event: error');
+    expect(stream).not.toContain('event: resultado');
   });
   it('rejects unauthenticated/Identity unavailable before SSE/model access', async () => {
     for (const status of [401, 503]) {

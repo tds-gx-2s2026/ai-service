@@ -54,7 +54,7 @@ describe('Post read-only transport', () => {
   });
   it('fails closed for authorization failures and unavailable Post', async () => {
     for (const status of [401, 403, 404, 500]) {
-      await expect(createPostTools('http://post', vi.fn().mockResolvedValue(json({}, status))).execute({ id: 'x', name: 'buscar_posts_texto', input: { q: 'hola' } }, 'Bearer a', signal())).rejects.toMatchObject({ status: status < 404 ? 401 : 503 });
+      await expect(createPostTools('http://post', vi.fn().mockResolvedValue(json({}, status))).execute({ id: 'x', name: 'buscar_posts_texto', input: { q: 'hola' } }, 'Bearer a', signal())).rejects.toMatchObject({ status: status === 401 ? 401 : 503 });
     }
     await expect(createPostTools('http://post', vi.fn().mockRejectedValue(new Error())).execute({ id: 'x', name: 'buscar_posts_texto', input: { q: 'hola' } }, 'Bearer a', signal())).rejects.toMatchObject({ status: 503 });
   });
