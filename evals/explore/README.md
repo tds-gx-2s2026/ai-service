@@ -56,3 +56,5 @@ cuántos casos pasaron las tres veces. CI valida la carga del dataset, las regla
 de scoring y el CLI con observaciones sintéticas. La captura conectada a Haiku,
 la evaluación de fidelidad del resumen y las evals de Verificar quedan para
 integraciones posteriores de #279.
+
+Los resultados parciales retenidos junto a operational-error se aceptan como diagnóstico, pero nunca aportan recall, casos aprobados, integridad exitosa ni pass^3. Un outcome no-evidence con resumen generado tampoco se puntúa como éxito: contradice la abstención observada.
