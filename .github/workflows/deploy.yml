@@ -39,7 +39,9 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$IMAGE_TAG" =~ ^[0-9a-f]{40}$ ]]
-          test -n "$AWS_REGION" && test -n "$ROLE_ARN" && test -n "$CLUSTER"
+          test -n "$AWS_REGION"
+          test -n "$ROLE_ARN"
+          test -n "$CLUSTER"
           [[ "$IMAGE" =~ ^[0-9]{12}\.dkr\.ecr\.[a-z0-9-]+\.amazonaws\.com/tds-group-2/ai-service$ ]]
       - name: Require successful push CI for the exact release SHA
         if: env.IS_ROLLBACK != 'true'
@@ -50,6 +52,8 @@ jobs:
               throw new Error('Manual releases must run from main');
             }
             const sha = process.env.IMAGE_TAG;
+            const current = await github.rest.repos.getCommit({ ...context.repo, ref: 'main' });
+            if (current.data.sha !== sha) throw new Error('Release SHA must be current main HEAD; use explicit rollback for older images');
             const runs = await github.paginate(github.rest.actions.listWorkflowRuns, {
               ...context.repo, workflow_id: 'ci.yml', head_sha: sha,
               branch: 'main', event: 'push', per_page: 100,

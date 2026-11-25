@@ -7,8 +7,8 @@ const gate = steps.find((step: { name?: string }) => step.name?.startsWith('Requ
 const AsyncFunction = Object.getPrototypeOf(async () => {}).constructor;
 const sha = 'a'.repeat(40);
 const good = { id: 1, head_sha: sha, head_branch: 'main', event: 'push', status: 'completed', conclusion: 'success' };
-function verify(runs: unknown[], ref = 'refs/heads/main') {
-  const github = { paginate: vi.fn().mockResolvedValue(runs), rest: { actions: { listWorkflowRuns: vi.fn() } } };
+function verify(runs: unknown[], ref = 'refs/heads/main', head = sha) {
+  const github = { paginate: vi.fn().mockResolvedValue(runs), rest: { actions: { listWorkflowRuns: vi.fn() }, repos: { getCommit: vi.fn().mockResolvedValue({ data: { sha: head } }) } } };
   return new AsyncFunction('github', 'context', 'process', gate.with.script)(github,
     { eventName: 'workflow_dispatch', ref, repo: { owner: 'team', repo: 'ai-service' } }, { env: { IMAGE_TAG: sha } });
 }
@@ -30,4 +30,8 @@ describe('new-image deployment authorization', () => {
     const image = steps.find((s: { name?: string }) => s.name?.startsWith('Build immutable'));
     expect(image.run).toContain('docker manifest inspect'); expect(image.run).toContain('Rollback image does not exist');
   });
+});
+
+it('rejects an old successful CI rerun after main advances', async () => {
+  await expect(verify([good], 'refs/heads/main', 'b'.repeat(40))).rejects.toThrow('current main HEAD');
 });

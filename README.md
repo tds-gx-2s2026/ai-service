@@ -80,3 +80,6 @@ mergear esta base no crea recursos cloud ni habilita el asistente.
 Antes de usar web/caché faltan acuerdos sobre proveedor, presupuesto, máximo de
 vueltas y reutilización segura de verificaciones. El spike invalida usar sólo
 el umbral 0,92 como garantía de equivalencia. No se fijan esas decisiones acá.
+
+### Revisión de despliegue — 25/11
+Las releases nuevas exigen CI exitoso del SHA exacto y que siga siendo HEAD de main; una imagen anterior sólo se permite con rollback explícito. Cada secreto requerido se valida separadamente. La imagen base Node queda fijada por digest y preStop da cinco segundos a Kubernetes para retirar el endpoint antes del SIGTERM. APP_VERSION vacío usa local en lugar de impedir el arranque.
