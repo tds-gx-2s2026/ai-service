@@ -166,3 +166,6 @@ La sesión se consulta nuevamente en Identity al finalizar la generación, antes
 Los posts repetidos conservan su primera versión y no consumen nuevamente el presupuesto de contexto. No se ejecutan herramientas solicitadas en la última ronda, porque no queda una llamada de modelo para utilizarlas.
 
 La solicitud de identidad runtime y permisos mínimos está en [ops/haiku](../ops/haiku/README.md). El smoke real del 24/11 devolvió 403 con las credenciales CLI; no es una prueba aprobada de Haiku.
+
+### Revisión 25/11
+Se rechazan enlaces Markdown pegados a un marcador de cita (por ejemplo `[post:ID](/agenda)`), antes de retirar los marcadores para validar el resto del texto. Se conserva `[post:ID] (aula 5)` como texto válido. Regresión automatizada incluida.
