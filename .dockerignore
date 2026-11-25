@@ -1,0 +1,10 @@
+.git
+.github
+node_modules
+coverage
+dist
+.env*
+spikes
+test
+infra
+k8s
