@@ -125,6 +125,7 @@ describe('bounded read-only exploration', () => {
 describe('source citation validation', () => {
   const evidence = new Map([[post.id, post]]);
   it.each([
+    JSON.stringify({ resumen: `[post:${post.id}](/agenda)`, citas: [post.id] }),
     '{}', 'not json', JSON.stringify({ resumen: 'Sin cita', citas: [post.id] }),
     JSON.stringify({ resumen: `[post:${post.id}]`, citas: ['f'.repeat(24)] }),
     JSON.stringify({ resumen: `[post:${'f'.repeat(24)}]`, citas: [post.id] }),

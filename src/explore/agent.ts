@@ -24,7 +24,7 @@ export function validateAnswer(text: string, evidence: Map<string, PostEvidence>
     const value: unknown = JSON.parse(text.trim().replace(/^```(?:json)?\s*\n([\s\S]*?)\n```$/i, '$1'));
     if (!record(value) || Object.keys(value).some((key) => !['resumen', 'citas'].includes(key)) ||
         typeof value.resumen !== 'string' || value.resumen.length < 1 || value.resumen.length > 4000 ||
-        /\b(?:https?|ftp|file|javascript|data|mailto):|\bwww\.|\]\s*\(/i.test(value.resumen.replace(/\[post:[a-f0-9]{24}\]/gi, '')) || !Array.isArray(value.citas) ||
+        /\]\(/.test(value.resumen) || /\b(?:https?|ftp|file|javascript|data|mailto):|\bwww\.|\]\s*\(/i.test(value.resumen.replace(/\[post:[a-f0-9]{24}\]/gi, '')) || !Array.isArray(value.citas) ||
         value.citas.length < 1 || value.citas.length > 20) return null;
     const ids = value.citas;
     if (ids.some((id) => typeof id !== 'string' || !evidence.has(id))) return null;
