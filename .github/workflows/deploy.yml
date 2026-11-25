@@ -97,7 +97,13 @@ jobs:
           CLUSTER: ${{ secrets.EKS_CLUSTER_NAME }}
         run: aws eks update-kubeconfig --region "$AWS_REGION" --name "$CLUSTER"
       - name: Render deployment from the same commit
-        run: node scripts/render-deployment.mjs "$RUNNER_TEMP/deployment.yaml" "$RUNNER_TEMP/configmap.yaml"
+        run: |
+          set -euo pipefail
+          node scripts/render-deployment.mjs "$RUNNER_TEMP/deployment.yaml" "$RUNNER_TEMP/configmap.yaml"
+          # Older reviewed base images used a renderer without ConfigMap output.
+          if [ ! -f "$RUNNER_TEMP/configmap.yaml" ]; then
+            cp k8s/configmap.yaml "$RUNNER_TEMP/configmap.yaml"
+          fi
       - name: Apply only service-owned resources
         run: |
           set -euo pipefail

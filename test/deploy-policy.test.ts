@@ -31,3 +31,9 @@ describe('new-image deployment authorization', () => {
     expect(image.run).toContain('docker manifest inspect'); expect(image.run).toContain('Rollback image does not exist');
   });
 });
+
+it('keeps base-version rollback compatible with the older ConfigMap renderer', () => {
+  const render = steps.find((s: { name?: string }) => s.name?.startsWith('Render deployment'));
+  expect(render.run).toContain('if [ ! -f "$RUNNER_TEMP/configmap.yaml" ]');
+  expect(render.run).toContain('cp k8s/configmap.yaml "$RUNNER_TEMP/configmap.yaml"');
+});
