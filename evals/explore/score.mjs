@@ -21,7 +21,9 @@ function scoreCase(testCase, observation, corpusIds) {
   const markers = new Set(answered
     ? Array.from(summary.matchAll(/\[post:([^\]]*)\]/g), (match) => match[1])
     : []);
-  const citedOnlyEvidence = validResult && executedToolsAllowed
+  const successfulOutcome = observation.outcome === 'completed'
+    || (observation.outcome === 'no-evidence' && !answered);
+  const citedOnlyEvidence = successfulOutcome && validResult && executedToolsAllowed
     && postIds.every((id) => retrieved.has(id))
     && (!answered || (markers.size > 0 && markers.size === returned.size
       && [...markers].every((id) => returned.has(id))));

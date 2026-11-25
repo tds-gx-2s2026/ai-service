@@ -192,3 +192,25 @@ test('CLI returns success, quality failure or invalid input and prints the repor
   assert.equal(malformed.status, 2);
   assert.match(malformed.stderr, /Expected toolResults/);
 });
+
+test('failed retrieval queries never receive quality credit from a retained partial result', () => {
+  const run = recording();
+  for (const scenario of dataset.cases.filter(({ kind }) => kind === 'retrieval')) {
+    forCase(run, scenario).outcome = 'operational-error';
+  }
+  const report = scoreRecording(dataset, run);
+  assert.equal(report.metrics.recall, 0);
+  assert.equal(report.passed, false);
+  assert(report.cases.filter(({ kind }) => kind === 'retrieval').every((row) => !row.passed && !row.citedOnlyEvidence));
+  const repeated = scoreRecordings(dataset, [recording('one'), recording('two'), { ...run, runId: 'three' }]);
+  assert.deepEqual(repeated.pass3, { passed: 15, total: 45 });
+  assert.equal(repeated.passed, false);
+});
+
+test('a no-evidence outcome cannot claim a successful generated summary', () => {
+  const run = recording();
+  forCase(run, answerable).outcome = 'no-evidence';
+  const row = scoreRecording(dataset, run).cases.find(({ caseId }) => caseId === answerable.id);
+  assert.equal(row.recall, 0);
+  assert.equal(row.passed, false);
+});
