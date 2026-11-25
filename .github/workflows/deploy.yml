@@ -10,6 +10,11 @@ on:
         description: Full SHA of an existing image for rollback; empty uses main
         required: false
         default: ''
+      bedrock_smoke:
+        description: Run a paid minimal Haiku check using synthetic posts after rollout
+        type: boolean
+        required: false
+        default: false
 permissions:
   contents: read
   actions: read
@@ -31,6 +36,8 @@ jobs:
       IMAGE: ${{ secrets.AWS_ACCOUNT_ID }}.dkr.ecr.${{ secrets.AWS_REGION }}.amazonaws.com/tds-group-2/ai-service
       IMAGE_TAG: ${{ inputs.sha || github.event.workflow_run.head_sha || github.sha }}
       IS_ROLLBACK: ${{ github.event_name == 'workflow_dispatch' && inputs.sha != '' }}
+      EXPLORE_ENABLED: ${{ vars.AI_EXPLORE_ENABLED || 'false' }}
+      BEDROCK_CHAT_MODEL_ID: ${{ vars.BEDROCK_CHAT_MODEL_ID }}
     steps:
       - name: Validate SHA and required settings
         env:
@@ -90,19 +97,24 @@ jobs:
           CLUSTER: ${{ secrets.EKS_CLUSTER_NAME }}
         run: aws eks update-kubeconfig --region "$AWS_REGION" --name "$CLUSTER"
       - name: Render deployment from the same commit
-        run: node scripts/render-deployment.mjs "$RUNNER_TEMP/deployment.yaml"
+        run: node scripts/render-deployment.mjs "$RUNNER_TEMP/deployment.yaml" "$RUNNER_TEMP/configmap.yaml"
       - name: Apply only service-owned resources
         run: |
           set -euo pipefail
-          kubectl apply -f k8s/configmap.yaml
+          kubectl apply -f "$RUNNER_TEMP/configmap.yaml"
           kubectl apply -f "$RUNNER_TEMP/deployment.yaml"
           kubectl apply -f k8s/service.yaml
           kubectl rollout status deployment/ai-service -n "$NAMESPACE" --timeout=300s
+      - name: Verify Haiku from the runtime identity with synthetic evidence
+        if: github.event_name == 'workflow_dispatch' && inputs.bedrock_smoke
+        run: |
+          timeout 70s kubectl exec deployment/ai-service -n "$NAMESPACE" -- \
+            env RUN_BEDROCK_SMOKE=true node scripts/smoke-bedrock.mjs
       - name: Deployment summary
         if: always()
         run: |
           {
-            echo '### ai-service base (no assistant endpoint yet)'
+            echo '### ai-service (assistant enabled only by explicit configuration)'
             echo "- Version: $IMAGE_TAG"
             echo "- Rollback: $IS_ROLLBACK"
             echo "- Result: ${{ job.status }}"

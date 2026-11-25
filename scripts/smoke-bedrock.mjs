@@ -19,7 +19,7 @@ const tools = createPostTools('http://fixture.invalid', async () => new Response
 const failures = [];
 const checkedModel = { async converse(...args) {
   try { return await model.converse(...args); }
-  catch (error) { failures.push({ name: error.name, status: error.$metadata?.httpStatusCode }); throw error; }
+  catch (error) { failures.push({ name: error.name, status: error.$metadata?.httpStatusCode, ...(error.name === 'AccessDeniedException' ? { message: String(error.message).slice(0, 1200) } : {}) }); throw error; }
 } };
 const result = await createExplorer(checkedModel, tools)('¿Qué se anunció sobre la clase de IA?', undefined,
   'Bearer synthetic-fixture-only', new AbortController().signal, () => {}, 'synthetic-smoke');

@@ -18,8 +18,26 @@ export function renderDeployment(template, image, sha, config) {
   return stringify(deployment);
 }
 
+export function renderConfigMap(template, env) {
+  const cm = parse(template);
+  if (cm.kind !== 'ConfigMap' || cm.metadata.namespace !== 'tds-group-2' || cm.metadata.name !== 'ai-service-config') throw new Error('Unexpected ConfigMap scope');
+  const enabled = env.EXPLORE_ENABLED ?? 'false';
+  if (!['true', 'false'].includes(enabled)) throw new Error('EXPLORE_ENABLED must be true or false');
+  const region = env.AWS_REGION ?? '';
+  const modelId = env.BEDROCK_CHAT_MODEL_ID ?? '';
+  if (enabled === 'true' && (!/^[a-z]{2}(?:-[a-z]+)+-\d$/.test(region) ||
+      !/^arn:aws(?:-us-gov|-cn)?:bedrock:[a-z0-9-]+:\d{12}:application-inference-profile\/[a-zA-Z0-9]+$/.test(modelId) || modelId.split(':')[3] !== region)) {
+    throw new Error('Explore requires a same-region application inference profile');
+  }
+  cm.data = { ...cm.data, EXPLORE_ENABLED: enabled, BEDROCK_REGION: region, BEDROCK_CHAT_MODEL_ID: modelId,
+    IDENTITY_SERVICE_URL: 'http://identity-service:8080', POST_SERVICE_URL: 'http://post-service:3000' };
+  return stringify(cm);
+}
+
 if (process.argv[1]?.endsWith('/render-deployment.mjs')) {
   const { createHash } = await import('node:crypto');
-  const hash = createHash('sha256').update(readFileSync('k8s/configmap.yaml')).digest('hex');
+  const config = renderConfigMap(readFileSync('k8s/configmap.yaml', 'utf8'), process.env);
+  const hash = createHash('sha256').update(config).digest('hex');
+  writeFileSync(process.argv[3], config);
   writeFileSync(process.argv[2], renderDeployment(readFileSync('k8s/deployment.yaml', 'utf8'), process.env.IMAGE, process.env.IMAGE_TAG, hash));
 }

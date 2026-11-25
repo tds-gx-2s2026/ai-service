@@ -18,8 +18,9 @@ spec:
       labels:
         app: ai-service
     spec:
-      # Base HTTP sin AWS: no montar tokens ni reutilizar el rol compartido S3.
-      automountServiceAccountToken: false
+      # Dedicated, operator-created IRSA identity; never reuse the Post/S3 role.
+      serviceAccountName: ai-service-sa
+      automountServiceAccountToken: true
       terminationGracePeriodSeconds: 20
       securityContext:
         runAsNonRoot: true

@@ -17,6 +17,7 @@ WORKDIR /app
 COPY --from=build --chown=node:node /app/dist ./dist
 COPY --from=dependencies --chown=node:node /app/node_modules ./node_modules
 COPY --chown=node:node package.json ./
+COPY --chown=node:node scripts/smoke-bedrock.mjs ./scripts/smoke-bedrock.mjs
 USER node
 EXPOSE 3000
 CMD ["node", "dist/main.js"]
