@@ -116,7 +116,8 @@ jobs:
           kubectl apply -f k8s/service.yaml
           kubectl rollout status deployment/ai-service -n "$NAMESPACE" --timeout=300s
       - name: Verify Haiku from the runtime identity with synthetic evidence
-        if: github.event_name == 'workflow_dispatch' && inputs.bedrock_smoke
+        # Older rollback images may predate the smoke script or the current prompt.
+        if: github.event_name == 'workflow_dispatch' && inputs.bedrock_smoke && env.IS_ROLLBACK != 'true'
         run: |
           timeout 70s kubectl exec deployment/ai-service -n "$NAMESPACE" -- \
             env RUN_BEDROCK_SMOKE=true node scripts/smoke-bedrock.mjs

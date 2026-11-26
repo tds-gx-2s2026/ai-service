@@ -44,7 +44,8 @@ que ya contengan este workflow y sus manifests compatibles.
 - Un Service **ClusterIP**. Sin cambios al Ingress ni al Gateway.
 - Un ConfigMap; sin Secret vacío ni secretos innecesarios.
 - Requests: 100m CPU / 128Mi; limits: 500m / 512Mi.
-- Sin montaje de token de ServiceAccount; la base no llama AWS.
+- ServiceAccount `ai-service-sa` con token montado (IRSA): el pod recibe credenciales
+  temporales del rol `tds-group-2-ai-haiku`, que sólo puede invocar el perfil Haiku.
 - Usuario no root, filesystem read-only, sin capabilities, seccomp RuntimeDefault.
 
 En la auditoría había 6/8 pods y límites libres de 1 CPU / 1Gi. Esta base cabe;
@@ -74,9 +75,8 @@ Antes de habilitar Bedrock:
    restringida al namespace/ServiceAccount de AI y sólo el perfil Haiku acordado.
    El rol de embeddings Titan/Cohere no permite Haiku. No reutilizar ni ampliar
    por comodidad el rol compartido S3.
-2. Pedir al operador con permisos que aplique la ServiceAccount revisada. Nuestra
-   cuenta no puede crear ServiceAccounts. Cambiar el Deployment para usarla y
-   habilitar los tokens requeridos por IRSA; verificar identidad desde el pod.
+2. Hecho: la cátedra aplicó `ai-service-sa` y el Deployment la usa con el token
+   montado. Falta verificar la identidad desde el pod (smoke del workflow).
 3. Configurar el ARN del perfil existente y hacer una invocación mínima controlada;
    ACTIVE en el catálogo no es evidencia de acceso runtime ni de costo real.
 4. Agregar Langfuse/OTEL y sus secrets cuando exista código que los consuma;

@@ -26,6 +26,8 @@ export function createAuthenticator(identityUrl: string, fetcher = fetch) {
       }
       return data.sub;
     } catch (error) {
+      // A request cancelled by drain/disconnect keeps its own reason (e.g. draining), not identity_unavailable.
+      if (signal.aborted) throw signal.reason;
       if (error instanceof ServiceError && error.status === 401) throw error;
       throw new ServiceError(503, 'identity_unavailable');
     }

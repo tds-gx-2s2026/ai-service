@@ -8,8 +8,8 @@ v2 vivirá acá; `spikes/embeddings/` conserva la investigación previa.
 Sobre la base operativa se agrega el [agente Explorar](docs/explorar.md), con
 Bedrock Converse, tres tools read-only, validación delegada a Identity, citas
 validadas y SSE privado. Queda **apagado por defecto**. No implementa verificación
-web, caché ni notas. No cierra #284/#279: faltan integración Gateway/cuotas,
-IRSA y evidencia productiva. Health declara `capabilities: []` si no está
+web, caché ni notas. No cierra #284/#279: falta evidencia productiva (invocación
+Haiku desde el pod y E2E por el Gateway). Health declara `capabilities: []` si no está
 configurado o `["explorar"]` cuando el runtime del agente está habilitado.
 
 TypeScript/Node, como los servicios existentes del equipo. La base HTTP usa
@@ -55,7 +55,8 @@ docker run --rm --read-only --cap-drop ALL -p 3000:3000 ai-service:local
 ```
 
 El runtime corre como usuario 1000 sin paquetes de desarrollo ni credenciales
-AWS embebidas. IRSA para Haiku sigue pendiente.
+AWS embebidas. En EKS el pod siempre corre con `ai-service-sa` (IRSA dedicado al
+perfil Haiku); las credenciales son temporales y las entrega el token montado.
 
 Las pruebas del agente y sus límites están descriptas en [Explorar](docs/explorar.md).
 El contenedor y la matriz Node 20.19/24 se verifican en CI.

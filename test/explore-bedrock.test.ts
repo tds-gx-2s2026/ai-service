@@ -52,3 +52,11 @@ describe('Bedrock Converse adapter', () => {
     client.destroy();
   });
 });
+
+describe('known IDs in tool results', () => {
+  it('forwards already retrieved IDs as untrusted tool data', () => {
+    const [message] = toBedrock([{ role: 'user', content: [{ result: { id: 't1', posts: [], known: ['b'.repeat(24)] } }] }]);
+    expect(message!.content[0]).toEqual({ toolResult: { toolUseId: 't1', status: 'success',
+      content: [{ json: { untrusted_data: true, posts: [], ya_recuperados: ['b'.repeat(24)] } }] } });
+  });
+});

@@ -11,8 +11,9 @@ export function createApp(config: Config, endpoint?: ExploreEndpoint): { server:
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('X-Content-Type-Options', 'nosniff');
-    const path = (req.url ?? '/').split('?')[0]!.replace(/\/$/, '');
-    if (path === '/ai/assistant') {
+    const path = (req.url ?? '/').split('?')[0]!;
+    // Only the assistant route tolerates a trailing slash; /health/ and /ready/ stay 404.
+    if (path === '/ai/assistant' || path === '/ai/assistant/') {
       if (!endpoint) { res.writeHead(404); res.end(JSON.stringify({ error: 'not_found' })); return; }
       if (req.method !== 'POST') { res.writeHead(405, { Allow: 'POST' }); res.end(JSON.stringify({ error: 'method_not_allowed' })); return; }
       if (!ready) { res.writeHead(503); res.end(JSON.stringify({ error: 'draining' })); return; }

@@ -167,3 +167,24 @@ describe('review regressions', () => {
     expect(converse.mock.calls[1]![0][4].content[0].result.posts).toEqual([]);
   });
 });
+describe('review follow-ups (Fede, 25/11)', () => {
+  it('accepts a fenced {} as "no evidence" without spending a repair round', async () => {
+    const model = { converse: vi.fn().mockResolvedValue({ content: [{ text: '```json\n{}\n```' }] }) };
+    const result = await run(model, { execute: vi.fn().mockResolvedValue([post]) });
+    expect(model.converse).toHaveBeenCalledTimes(1);
+    expect(result.resumen).toBeNull();
+    expect(result.aviso).toMatch(/evidencia suficiente/);
+  });
+  it('tells the model which posts a tool found again instead of returning an empty result', async () => {
+    const tools = { execute: vi.fn().mockResolvedValue([post]) };
+    const model = { converse: vi.fn().mockResolvedValueOnce({ content: [{ call }] }).mockResolvedValue(success) };
+    await run(model, tools);
+    const toolResult = model.converse.mock.calls[1]![0].at(-1).content[0].result;
+    expect(toolResult).toEqual({ id: call.id, posts: [], known: [post.id] });
+  });
+  it('omits known when every post is new', async () => {
+    const model = { converse: vi.fn().mockResolvedValue(success) };
+    await run(model, { execute: vi.fn().mockResolvedValue([post]) });
+    expect(model.converse.mock.calls[0]![0][2].content[0].result).not.toHaveProperty('known');
+  });
+});

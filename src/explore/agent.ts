@@ -19,9 +19,12 @@ export async function bounded<T>(work: Promise<T>, signal: AbortSignal): Promise
     })]);
   } finally { signal.removeEventListener('abort', abort); }
 }
+export function unwrapJson(text: string): string {
+  return text.trim().replace(/^```(?:json)?\s*\n([\s\S]*?)\n```$/i, '$1').trim();
+}
 export function validateAnswer(text: string, evidence: Map<string, PostEvidence>): ExploreOutput | null {
   try {
-    const value: unknown = JSON.parse(text.trim().replace(/^```(?:json)?\s*\n([\s\S]*?)\n```$/i, '$1'));
+    const value: unknown = JSON.parse(unwrapJson(text));
     if (!record(value) || Object.keys(value).some((key) => !['resumen', 'citas'].includes(key)) ||
         typeof value.resumen !== 'string' || value.resumen.length < 1 || value.resumen.length > 4000 ||
         /\]\(/.test(value.resumen) || /\b(?:https?|ftp|file|javascript|data|mailto):|\bwww\.|\]\s*\(/i.test(value.resumen.replace(/\[post:[a-f0-9]{24}\]/gi, '')) || !Array.isArray(value.citas) ||
@@ -44,7 +47,7 @@ export function createExplorer(model: Model, tools: PostTools, audit: Audit = ()
     const evidence = new Map<string, PostEvidence>(); // Never shared across requests/users.
     const fallback = (aviso: string): ExploreOutput => ({ tipo: 'explorar', resumen: null, posts: [...evidence.values()].slice(0, 20), afirmaciones: [], aviso });
     let contextChars = 0;
-    const runTool = async (call: ToolCall): Promise<PostEvidence[]> => {
+    const runTool = async (call: ToolCall): Promise<{ posts: PostEvidence[]; known: string[] }> => {
       signal.throwIfAborted();
       const started = Date.now();
       const safeTool = TOOL_NAMES.includes(call.name as typeof TOOL_NAMES[number]) ? call.name : 'rejected';
@@ -52,15 +55,16 @@ export function createExplorer(model: Model, tools: PostTools, audit: Audit = ()
       try {
         const found = await bounded(tools.execute(call, authorization, signal), signal);
         const posts: PostEvidence[] = [];
+        const known: string[] = []; // Already retrieved: tell the model by ID without resending or recounting content.
         for (const post of found.slice(0, 20)) {
-          if (evidence.has(post.id)) continue;
+          if (evidence.has(post.id)) { if (!known.includes(post.id)) known.push(post.id); continue; }
           if (contextChars >= 40_000 || (evidence.size >= 40 && !evidence.has(post.id))) break;
           const kept = { ...post, content: post.content.slice(0, Math.min(2000, 40_000 - contextChars)) };
           contextChars += kept.content.length;
           evidence.set(kept.id, kept); posts.push(kept);
         }
         audit({ event: 'tool', requestId, tool: safeTool, status: 'ok', durationMs: Date.now() - started });
-        return posts;
+        return { posts, known };
       } catch (error) {
         audit({ event: 'tool', requestId, tool: safeTool, status: 'error', durationMs: Date.now() - started });
         throw error;
@@ -71,7 +75,7 @@ export function createExplorer(model: Model, tools: PostTools, audit: Audit = ()
       // Always collect a semantic fallback before asking the model to summarize.
       const initial: ToolCall = { id: 'initial-search', name: 'buscar_posts_semanticos', input: { q: question.slice(0, 200) } };
       try {
-        const posts = await runTool(initial);
+        const { posts } = await runTool(initial);
         messages.push({ role: 'assistant', content: [{ call: initial }] }, { role: 'user', content: [{ result: { id: initial.id, posts } }] });
       } catch (error) {
         if (error instanceof ServiceError && error.status === 401) throw error;
@@ -103,7 +107,10 @@ export function createExplorer(model: Model, tools: PostTools, audit: Audit = ()
           messages.push({ role: 'assistant', content: calls.map((call) => ({ call })) });
           const results: Message['content'] = [];
           for (const call of calls) {
-            try { results.push({ result: { id: call.id, posts: await runTool(call) } }); }
+            try {
+              const { posts, known } = await runTool(call);
+              results.push({ result: { id: call.id, posts, ...(known.length ? { known } : {}) } });
+            }
             catch (error) {
               if (error instanceof ServiceError && error.status === 401) throw error;
               signal.throwIfAborted();
@@ -114,7 +121,7 @@ export function createExplorer(model: Model, tools: PostTools, audit: Audit = ()
           continue;
         }
         const text = reply.content.flatMap((block) => 'text' in block ? [block.text] : []).join('');
-        if (/^\s*\{\s*\}\s*$/.test(text)) return fallback('No se encontró evidencia suficiente para generar un resumen.');
+        if (/^\{\s*\}$/.test(unwrapJson(text))) return fallback('No se encontró evidencia suficiente para generar un resumen.');
         const answer = validateAnswer(text, evidence);
         if (answer) { progress({ fase: 'finalizando' }); return answer; }
         if (++invalid > 1) return fallback('Se descartó el resumen porque sus citas o formato no eran válidos.');

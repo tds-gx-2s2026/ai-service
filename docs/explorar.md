@@ -118,9 +118,10 @@ npm start
 ```
 
 El config valida orígenes sin paths/credenciales/query y exige un application
-inference profile ARN. No guarda ni imprime el JWT. El Deployment de la base
-sigue sin token/rol AWS y el flag sigue apagado: **no habilitar producción hasta
-integrar/revisar IRSA y cuotas Gateway**. No se crean recursos cloud en esta entrega.
+inference profile ARN. No guarda ni imprime el JWT. El Deployment corre con
+`ai-service-sa` (IRSA) y el flag sigue apagado: **no habilitar producción hasta
+que el smoke desde el pod pase y el Gateway tenga sus cuotas**. No se crean
+recursos cloud en esta entrega.
 
 Pendiente para cerrar #284: revisión/merge de la base y agente; #281 productivo;
 rol/ServiceAccount Haiku y configuración runtime; allowlist Gateway + SSE + límites
@@ -146,7 +147,13 @@ post ficticio, sin datos/JWT reales. La identidad CLI disponible recibió
 `AccessDeniedException` (403); no se obtuvo una respuesta exitosa del modelo.
 El recorrido devolvió el fallback con la evidencia sintética, sin inventar
 resumen. No se cambiaron políticas IAM para sortearlo. Es una prueba del fallback,
-no evidencia de acceso al modelo ni de la identidad IRSA futura.
+no evidencia de acceso al modelo ni de la identidad IRSA del pod.
+
+La política de `ops/haiku` aceptaba sólo ARNs de modelo terminados exactamente en
+`anthropic.claude-haiku-5-5`; los IDs reales suelen llevar sufijo de fecha/versión,
+lo que pudo causar ese 403. Ahora acepta `anthropic.claude-haiku-5-5*`, siempre
+condicionado a pasar por el perfil del grupo (`bedrock:InferenceProfileArn`). El
+rol ya creado en AWS debe actualizarse con esta versión de la política.
 
 Para repetir después de habilitar permisos, compilar y ejecutar explícitamente:
 

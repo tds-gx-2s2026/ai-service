@@ -35,7 +35,7 @@ describe('infrastructure HTTP surface', () => {
   });
   it('does not accidentally expose user routes or internal tools', async () => {
     const { url } = await start();
-    for (const path of ['/', '/api/ai/assistant', '/internal/tools', '/health/extra']) {
+    for (const path of ['/', '/api/ai/assistant', '/internal/tools', '/health/extra', '/health/', '/ready/']) {
       expect((await fetch(url + path)).status).toBe(404);
     }
     const res = await fetch(url + '/api/ai/assistant', { method: 'POST', body: '{}' });

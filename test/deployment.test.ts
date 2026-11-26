@@ -60,6 +60,6 @@ it('ships an opt-in synthetic smoke without invoking it during image build', () 
   const workflow = parse(readFileSync('.github/workflows/deploy.yml','utf8'));
   expect(workflow.on.workflow_dispatch.inputs.bedrock_smoke.default).toBe(false);
   const smoke = workflow.jobs.deploy.steps.find((s: { name?: string }) => s.name?.startsWith('Verify Haiku'));
-  expect(smoke.if).toBe("github.event_name == 'workflow_dispatch' && inputs.bedrock_smoke");
+  expect(smoke.if).toBe("github.event_name == 'workflow_dispatch' && inputs.bedrock_smoke && env.IS_ROLLBACK != 'true'");
   expect(smoke.run).toContain('deployment/ai-service');
 });

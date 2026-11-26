@@ -19,7 +19,7 @@ export function toBedrock(messages: Message[]) {
   return messages.map((message) => ({ role: message.role, content: message.content.map((block): ContentBlock => {
     if ('text' in block) return { text: block.text };
     if ('call' in block) return { toolUse: { toolUseId: block.call.id, name: block.call.name, input: block.call.input as ToolUseBlock['input'] } };
-    return { toolResult: { toolUseId: block.result.id, status: block.result.error ? 'error' : 'success', content: [{ json: { untrusted_data: true, posts: block.result.posts.map((post) => ({ ...post })), ...(block.result.error ? { error: block.result.error } : {}) } }] } };
+    return { toolResult: { toolUseId: block.result.id, status: block.result.error ? 'error' : 'success', content: [{ json: { untrusted_data: true, posts: block.result.posts.map((post) => ({ ...post })), ...(block.result.known?.length ? { ya_recuperados: block.result.known } : {}), ...(block.result.error ? { error: block.result.error } : {}) } }] } };
   }) }));
 }
 export function fromBedrock(content: ContentBlock[]): Content[] {

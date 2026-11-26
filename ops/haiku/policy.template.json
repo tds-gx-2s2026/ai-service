@@ -12,9 +12,9 @@
       "Effect": "Allow",
       "Action": "bedrock:InvokeModel",
       "Resource": [
-        "arn:aws:bedrock:us-east-1::foundation-model/anthropic.claude-haiku-5-5",
-        "arn:aws:bedrock:us-east-2::foundation-model/anthropic.claude-haiku-5-5",
-        "arn:aws:bedrock:us-west-2::foundation-model/anthropic.claude-haiku-5-5"
+        "arn:aws:bedrock:us-east-1::foundation-model/anthropic.claude-haiku-5-5*",
+        "arn:aws:bedrock:us-east-2::foundation-model/anthropic.claude-haiku-5-5*",
+        "arn:aws:bedrock:us-west-2::foundation-model/anthropic.claude-haiku-5-5*"
       ],
       "Condition": {
         "ArnEquals": {

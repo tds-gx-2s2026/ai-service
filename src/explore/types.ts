@@ -1,7 +1,7 @@
 export interface PostEvidence { id: string; content: string; createdAt: string }
 export type ToolName = 'buscar_posts_semanticos' | 'buscar_posts_texto' | 'obtener_respuestas';
 export interface ToolCall { id: string; name: string; input: unknown }
-export type Content = { text: string } | { call: ToolCall } | { result: { id: string; posts: PostEvidence[]; error?: string } };
+export type Content = { text: string } | { call: ToolCall } | { result: { id: string; posts: PostEvidence[]; known?: string[]; error?: string } };
 export interface Message { role: 'user' | 'assistant'; content: Content[] }
 export interface ModelReply { content: Content[] }
 export interface ExploreOutput {
