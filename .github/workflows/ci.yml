@@ -11,7 +11,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   quality:
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, tds]
     strategy:
       matrix:
         node: ['20.19', '24']
@@ -30,7 +30,7 @@ jobs:
           name: coverage-node-${{ matrix.node }}
           path: coverage/
   container:
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, tds]
     steps:
       - uses: actions/checkout@v4
       - name: Build runtime image
