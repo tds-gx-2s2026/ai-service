@@ -149,11 +149,12 @@ El recorrido devolvió el fallback con la evidencia sintética, sin inventar
 resumen. No se cambiaron políticas IAM para sortearlo. Es una prueba del fallback,
 no evidencia de acceso al modelo ni de la identidad IRSA del pod.
 
-La política de `ops/haiku` aceptaba sólo ARNs de modelo terminados exactamente en
-`anthropic.claude-haiku-5-5`; los IDs reales suelen llevar sufijo de fecha/versión,
-lo que pudo causar ese 403. Ahora acepta `anthropic.claude-haiku-5-5*`, siempre
-condicionado a pasar por el perfil del grupo (`bedrock:InferenceProfileArn`). El
-rol ya creado en AWS debe actualizarse con esta versión de la política.
+Ese 403 no viene del rol del pod. Verificado el 26/11: el perfil apunta a
+`anthropic.claude-haiku-5-5` sin sufijo en us-east-1/2 y us-west-2, igual que la
+política aplicada; el perfil tiene `group=tds-group-2` y `bedrock-enabled=true`, y el
+rol `tds-group-2-ai-haiku` tiene `group=tds-group-2`, que es lo que exige el boundary
+`tds-group-boundary`. El usuario CLI `tds-group-2` no tiene ese tag ni permisos de
+Bedrock, por eso recibe 403. La invocación válida se prueba desde el pod (smoke).
 
 Para repetir después de habilitar permisos, compilar y ejecutar explícitamente:
 
