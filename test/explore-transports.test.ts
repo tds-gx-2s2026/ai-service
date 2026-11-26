@@ -92,15 +92,12 @@ describe('Identity validation under cancellation', () => {
     controller.abort(Object.assign(new Error('draining'), { status: 503, code: 'draining' }));
     await expect(pending).rejects.toMatchObject({ code: 'draining' });
   });
+  // Real timer: on Node 20 vitest fake timers do not drive AbortSignal.timeout.
   it('still maps its own 2s timeout to identity_unavailable', async () => {
-    vi.useFakeTimers();
     const fetcher = vi.fn().mockImplementation((_url: string, init: RequestInit) => new Promise((_, reject) => {
       init.signal!.addEventListener('abort', () => reject(init.signal!.reason));
     }));
-    const pending = createAuthenticator('http://identity', fetcher)('Bearer token', signal());
-    const check = expect(pending).rejects.toMatchObject({ status: 503, code: 'identity_unavailable' });
-    await vi.advanceTimersByTimeAsync(2001);
-    await check;
-    vi.useRealTimers();
-  });
+    await expect(createAuthenticator('http://identity', fetcher)('Bearer token', signal()))
+      .rejects.toMatchObject({ status: 503, code: 'identity_unavailable' });
+  }, 4000);
 });
