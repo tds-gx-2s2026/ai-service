@@ -92,8 +92,9 @@ describe('Identity validation under cancellation', () => {
     controller.abort(Object.assign(new Error('draining'), { status: 503, code: 'draining' }));
     await expect(pending).rejects.toMatchObject({ code: 'draining' });
   });
-  // Real timer: on Node 20 vitest fake timers do not drive AbortSignal.timeout.
-  it('still maps its own 2s timeout to identity_unavailable', async () => {
+  // Real timer. Node 20 does not reliably fire AbortSignal.timeout through AbortSignal.any;
+  // the runtime image is Node 24, so this is asserted where it matters.
+  it.skipIf(Number(process.versions.node.split('.')[0]) < 22)('still maps its own 2s timeout to identity_unavailable', async () => {
     const fetcher = vi.fn().mockImplementation((_url: string, init: RequestInit) => new Promise((_, reject) => {
       init.signal!.addEventListener('abort', () => reject(init.signal!.reason));
     }));
