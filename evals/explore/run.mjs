@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import process from 'node:process';
 import { loadDataset } from './dataset.mjs';
 import { scoreRecordings } from './score.mjs';
 
