@@ -1,4 +1,5 @@
-import { BedrockRuntimeClient, ConverseCommand, type ContentBlock, type Tool, type ToolUseBlock } from '@aws-sdk/client-bedrock-runtime';
+import { converse, type Usage } from '../observability/bedrock.js';
+import { BedrockRuntimeClient, type ContentBlock, type Tool, type ToolUseBlock } from '@aws-sdk/client-bedrock-runtime';
 import { record } from './http.js';
 import type { Content, Message, Model } from './types.js';
 
@@ -33,22 +34,15 @@ export function fromBedrock(content: ContentBlock[]): Content[] {
 }
 export function createBedrockModel(region: string, modelId: string,
   client = new BedrockRuntimeClient({ region, maxAttempts: 1 }),
-  metrics: (usage: { inputTokens: number; outputTokens: number; latencyMs: number; promptVersion: string }) => void = () => {}): Model {
+  metrics: Usage = () => {}): Model {
   return {
     async converse(messages, signal) {
-      const started = Date.now();
-      const requestSignal = AbortSignal.any([signal, AbortSignal.timeout(15_000)]);
-      let result;
-      try { result = await client.send(new ConverseCommand({
+      const result = await converse(client, {
         modelId, system: [{ text: SYSTEM_PROMPT }], messages: toBedrock(messages),
         // Claude Haiku 5.5 rechaza temperature/top_p/top_k distintos del default (400
         // ValidationException): no se envían.
         toolConfig: { tools: TOOLS }, inferenceConfig: { maxTokens: 1600 },
-      }), { abortSignal: requestSignal }); } catch (error) {
-        if (requestSignal.aborted && !signal.aborted) throw new DOMException('Model deadline', 'TimeoutError');
-        throw error;
-      }
-      metrics({ inputTokens: result.usage?.inputTokens ?? 0, outputTokens: result.usage?.outputTokens ?? 0, latencyMs: Date.now() - started, promptVersion: PROMPT_VERSION });
+      }, signal, 'explorar', PROMPT_VERSION, metrics);
       return { content: fromBedrock(result.output?.message?.content ?? []) };
     },
   };

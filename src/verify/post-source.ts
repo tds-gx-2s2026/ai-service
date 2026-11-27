@@ -1,3 +1,4 @@
+import { observedFetch } from '../observability/http.js';
 import { readJson, record } from '../explore/http.js';
 import { ServiceError } from '../explore/types.js';
 
@@ -20,7 +21,7 @@ export function createPostSource(postUrl: string, fetcher: typeof fetch = fetch)
     const timeout = AbortSignal.any([signal, AbortSignal.timeout(5000)]);
     let response: Response;
     try {
-      response = await fetcher(postUrl + path, {
+      response = await observedFetch(fetcher, 'Post', postUrl + path, {
         method: 'GET', redirect: 'error', signal: timeout,
         headers: { authorization, accept: 'application/json' },
       });

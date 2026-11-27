@@ -1,3 +1,4 @@
+import { observedFetch } from '../observability/http.js';
 import { readJson, record } from './http.js';
 import { ServiceError } from './types.js';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -11,7 +12,7 @@ export function createAuthenticator(identityUrl: string, fetcher = fetch) {
     }
     const timeout = AbortSignal.any([signal, AbortSignal.timeout(2000)]);
     try {
-      const response = await fetcher(`${identityUrl}/auth/validate`, {
+      const response = await observedFetch(fetcher, 'Identity', `${identityUrl}/auth/validate`, {
         method: 'POST', redirect: 'error', signal: timeout, headers: { authorization },
       });
       if (response.status !== 200) {

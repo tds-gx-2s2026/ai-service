@@ -1,3 +1,5 @@
+import { createLogger } from './observability/logger.js';
+import { createJudge, createScores } from './observability/scores.js';
 import { loadConfig } from './config.js';
 import { createExplorer } from './explore/agent.js';
 import { createAuthenticator } from './explore/auth.js';
@@ -12,10 +14,22 @@ import { createTavilySearch } from './verify/web-search.js';
 import { createVerifyWorker } from './verify/worker.js';
 
 const config = loadConfig(process.env);
-const log = (event: object) => console.log(JSON.stringify(event));
-const usage = (metric: object) => log({ event: 'model_usage', ...metric });
+const logger = createLogger();
+const telemetry = config.telemetry
+  ? (await import('./observability/telemetry.js')).createTelemetry(config.telemetry, config.version, logger)
+  : undefined;
+const scores = config.telemetry?.langfuse && config.explore && telemetry
+  ? createScores(config.telemetry.langfuse, config.telemetry.judgeRate, createJudge(config.explore.region, config.explore.modelId),
+    telemetry.assistant.metrics, logger)
+  : undefined;
+const log = (event: { event: string; requestId: string; status?: string; tool?: string; error?: string; claims?: number; durationMs?: number }) => {
+  const { event: msg, ...fields } = event;
+  logger.write(msg, { event: msg, ...fields });
+};
+const usage = (metric: { inputTokens: number; outputTokens: number; latencyMs: number; promptVersion: string }) => logger.write('model_usage', { event: 'model_usage', ...metric });
 const budget = config.verify ? createDailySearchBudget(config.verify.dailySearches) : undefined;
 const endpoint = config.explore ? {
+  completed: scores?.completed,
   authenticate: createAuthenticator(config.explore.identityUrl),
   explore: createExplorer(
     createBedrockModel(config.explore.region, config.explore.modelId, undefined, usage),
@@ -36,20 +50,26 @@ const endpoint = config.explore ? {
     }),
   } : {}),
 } : undefined;
-const { server, drain } = createApp(config, endpoint);
+const { server, drain } = createApp(config, endpoint, telemetry);
 let stopping = false;
 server.on('error', (error: NodeJS.ErrnoException) => {
-  // Do not serialize requests, environment variables or credentials.
-  console.error(JSON.stringify({ event: 'server_error', code: error.code }));
+  logger.write('server_error', { code: error.code === 'EADDRINUSE' ? 'EADDRINUSE' : 'server_error' }, 'error');
   process.exitCode = 1;
 });
 server.listen(config.port, '0.0.0.0', () => {
-  console.log(JSON.stringify({ event: 'listening', service: 'ai-service', version: config.version, port: config.port }));
+  logger.write('listening', { version: config.version, port: config.port });
 });
 for (const signal of ['SIGTERM', 'SIGINT']) {
   process.on(signal, () => {
     if (stopping) return;
     stopping = true;
-    void shutdown(server, drain).catch(() => { process.exitCode = 1; });
+    scores?.drain();
+    void shutdown(server, drain).finally(async () => {
+      // El preStop y la gracia HTTP dejan 5 s para vaciar las colas.
+      const deadline = setTimeout(() => process.exit(process.exitCode ?? 0), 4500);
+      deadline.unref();
+      try { await scores?.flush(); await telemetry?.shutdown(); await logger.flush(); }
+      finally { clearTimeout(deadline); }
+    }).catch(() => { process.exitCode = 1; });
   });
 }

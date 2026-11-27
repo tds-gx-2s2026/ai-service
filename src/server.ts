@@ -1,4 +1,6 @@
-import { createServer, type Server } from 'node:http';
+import type { Telemetry } from './observability/telemetry.js';
+import { observeHttp } from './observability/http.js';
+import { createServer, type RequestListener, type Server } from 'node:http';
 import type { Socket } from 'node:net';
 import type { Config } from './config.js';
 import { ServiceError } from './explore/types.js';
@@ -10,10 +12,10 @@ const shutdownByServer = new WeakMap<Server, Promise<void>>();
 const pendingBySocket = new WeakMap<Socket, number>();
 
 // The assistant remains private/disabled until its dependencies are configured.
-export function createApp(config: Config, endpoint?: ExploreEndpoint): { server: Server; drain: () => void } {
+export function createApp(config: Config, endpoint?: ExploreEndpoint, telemetry?: Telemetry): { server: Server; drain: () => void } {
   let ready = true;
   const draining = new AbortController();
-  const server = createServer((req, res) => {
+  const handle: RequestListener = (req, res) => {
     const { socket } = req;
     if (!ready) res.setHeader('Connection', 'close');
     pendingBySocket.set(socket, (pendingBySocket.get(socket) ?? 0) + 1);
@@ -37,7 +39,7 @@ export function createApp(config: Config, endpoint?: ExploreEndpoint): { server:
       if (!endpoint) { res.writeHead(404); res.end(JSON.stringify({ error: 'not_found' })); return; }
       if (req.method !== 'POST') { res.writeHead(405, { Allow: 'POST' }); res.end(JSON.stringify({ error: 'method_not_allowed' })); return; }
       if (!ready) { res.writeHead(503); res.end(JSON.stringify({ error: 'draining' })); return; }
-      void handleExplore(req, res, endpoint, draining.signal);
+      void handleExplore(req, res, endpoint, draining.signal, telemetry?.assistant);
       return;
     }
     if (req.method !== 'GET' && req.method !== 'HEAD') {
@@ -58,6 +60,10 @@ export function createApp(config: Config, endpoint?: ExploreEndpoint): { server:
       version: config.version,
       capabilities: endpoint ? (endpoint.verify ? ['explorar', 'verificar'] : ['explorar']) : [],
     }));
+  };
+  const server = createServer((req, res) => {
+    if (telemetry) observeHttp(req, res, telemetry.assistant.metrics, telemetry.logger, () => handle(req, res));
+    else handle(req, res);
   });
   server.requestTimeout = 10_000;
   server.headersTimeout = 10_000;

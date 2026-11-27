@@ -1,3 +1,4 @@
+import { invalidCitation, observeTool, type ToolOutcome } from '../observability/assistant.js';
 import { setTimeout as delay } from 'node:timers/promises';
 import { bounded, unwrapJson } from '../explore/agent.js';
 import { record } from '../explore/http.js';
@@ -57,17 +58,7 @@ export function normalizeText(text: string): string {
 
 interface ReadPage { title: string; texts: string[] }
 
-/** Valida la salida final del modelo contra lo que el worker efectivamente leyó. */
-export function validateVerdict(text: string, claim: string, read: Map<string, ReadPage>): ClaimVerdict | null {
-  let value: unknown;
-  try { value = JSON.parse(unwrapJson(text)); } catch { return null; }
-  if (!record(value) || Object.keys(value).some((key) => !['veredicto', 'explicacion', 'fuentes'].includes(key))) return null;
-  const { veredicto, explicacion, fuentes } = value;
-  if (typeof veredicto !== 'string' || !(VEREDICTOS as readonly string[]).includes(veredicto)) return null;
-  if (typeof explicacion !== 'string' || !explicacion.trim() || explicacion.length > WORKER_LIMITS.explicacionMax ||
-      UNSAFE_PROSE.some((pattern) => pattern.test(explicacion))) return null;
-  if (!Array.isArray(fuentes) || fuentes.length > WORKER_LIMITS.fuentesMax) return null;
-  if (NEEDS_SOURCES.has(veredicto as Veredicto) && fuentes.length === 0) return null;
+function sources(fuentes: unknown[], read: Map<string, ReadPage>): Fuente[] | null {
   const valid: Fuente[] = [];
   for (const fuente of fuentes) {
     if (!record(fuente) || Object.keys(fuente).some((key) => !['url', 'cita'].includes(key)) ||
@@ -80,6 +71,26 @@ export function validateVerdict(text: string, claim: string, read: Map<string, R
     if (valid.some((other) => other.url === fuente.url)) return null; // Una fuente por URL.
     valid.push({ url: fuente.url, titulo: page.title, cita });
   }
+  return valid;
+}
+
+/** Valida la salida final del modelo contra lo que el worker efectivamente leyó. */
+export function validateVerdict(text: string, claim: string, read: Map<string, ReadPage>): ClaimVerdict | null {
+  let value: unknown;
+  try { value = JSON.parse(unwrapJson(text)); } catch { return null; }
+  if (!record(value)) return null;
+  const { veredicto, explicacion, fuentes } = value;
+  if (!Array.isArray(fuentes)) return null;
+  const valid = fuentes.length <= WORKER_LIMITS.fuentesMax ? sources(fuentes, read) : null;
+  if (!valid) { invalidCitation(); return null; }
+  if (Object.keys(value).some(key => !['veredicto', 'explicacion', 'fuentes'].includes(key))) return null;
+  if (typeof veredicto !== 'string' || !(VEREDICTOS as readonly string[]).includes(veredicto)) return null;
+  if (typeof explicacion !== 'string' || !explicacion.trim() || explicacion.length > WORKER_LIMITS.explicacionMax ||
+      UNSAFE_PROSE.some((pattern) => pattern.test(explicacion))) {
+    if (typeof explicacion === 'string' && /\bhttps?:\/\//i.test(explicacion)) invalidCitation();
+    return null;
+  }
+  if (NEEDS_SOURCES.has(veredicto as Veredicto) && fuentes.length === 0) return null;
   return { afirmacion: claim, veredicto: veredicto as Veredicto, explicacion: explicacion.trim(), fuentes: valid };
 }
 
@@ -113,51 +124,57 @@ export function createVerifyWorker(model: VerifyModel, web: WebSearch, options: 
     const runTool = async (call: WebToolCall): Promise<{ pages: WebPage[]; error?: string }> => {
       const started = Date.now();
       const tool = call.name === 'web_search' || call.name === 'web_fetch' ? call.name : 'rejected';
-      const done = (status: string, result: { pages: WebPage[]; error?: string }) => {
-        audit({ event: 'tool', requestId, tool, status, durationMs: Date.now() - started });
-        return result;
-      };
-      const input = call.input;
-      try {
-        if (tool === 'web_search') {
-          if (!record(input) || Object.keys(input).some((key) => key !== 'consulta') || typeof input.consulta !== 'string') {
-            return done('invalid', { pages: [], error: 'argumentos_invalidos' });
+      return observeTool(tool, call.input, async setOutcome => {
+        const done = (status: ToolOutcome | `error:${WebSearchError['code']}`, result: { pages: WebPage[]; error?: string }) => {
+          setOutcome(status.startsWith('error:') ? 'error' : status as ToolOutcome);
+          audit({ event: 'tool', requestId, tool, status, durationMs: Date.now() - started });
+          return result;
+        };
+        const input = call.input;
+        try {
+          if (tool === 'web_search') {
+            if (!record(input) || Object.keys(input).some((key) => key !== 'consulta') || typeof input.consulta !== 'string') {
+              return done('invalid', { pages: [], error: 'argumentos_invalidos' });
+            }
+            if (searches >= WORKER_LIMITS.searches) return done('limit', { pages: [], error: 'limite_de_busquedas_alcanzado' });
+            searches++;
+            if (options.takeSearch && !(await options.takeSearch().catch(() => false))) {
+              return done('budget', { pages: [], error: 'presupuesto_de_busquedas_agotado' });
+            }
+            const pages = await web.search(input.consulta, signal);
+            searched = true;
+            for (const page of pages) { offered.set(page.url, page); remember(page); }
+            return done('ok', { pages });
           }
-          if (searches >= WORKER_LIMITS.searches) return done('limit', { pages: [], error: 'limite_de_busquedas_alcanzado' });
-          searches++;
-          if (options.takeSearch && !(await options.takeSearch().catch(() => false))) {
-            return done('budget', { pages: [], error: 'presupuesto_de_busquedas_agotado' });
+          if (tool === 'web_fetch') {
+            if (!record(input) || Object.keys(input).some((key) => key !== 'url') || typeof input.url !== 'string') {
+              return done('invalid', { pages: [], error: 'argumentos_invalidos' });
+            }
+            const known = offered.get(input.url);
+            // Sólo URLs que salieron de un web_search de este mismo worker: el modelo no elige destinos.
+            if (!known) {
+              invalidCitation();
+              return done('rejected', { pages: [], error: 'url_no_devuelta_por_web_search' });
+            }
+            if (known.complete) return done('cached', { pages: [known] });
+            if (fetches >= WORKER_LIMITS.fetches) return done('limit', { pages: [], error: 'limite_de_lecturas_alcanzado' });
+            fetches++;
+            // /extract también gasta créditos: cuenta contra el mismo tope global.
+            if (options.takeSearch && !(await options.takeSearch().catch(() => false))) {
+              return done('budget', { pages: [], error: 'presupuesto_de_busquedas_agotado' });
+            }
+            const page = await web.extract(input.url, signal);
+            if (!page) return done('empty', { pages: [], error: 'no_se_pudo_leer_la_pagina' });
+            remember(page);
+            return done('ok', { pages: [page] });
           }
-          const pages = await web.search(input.consulta, signal);
-          searched = true;
-          for (const page of pages) { offered.set(page.url, page); remember(page); }
-          return done('ok', { pages });
+          return done('rejected', { pages: [], error: 'herramienta_desconocida' });
+        } catch (error) {
+          signal.throwIfAborted();
+          const code = error instanceof WebSearchError ? error.code : 'unavailable';
+          return done(`error:${code}`, { pages: [], error: code === 'rate_limited' ? 'busqueda_limitada' : 'busqueda_no_disponible' });
         }
-        if (tool === 'web_fetch') {
-          if (!record(input) || Object.keys(input).some((key) => key !== 'url') || typeof input.url !== 'string') {
-            return done('invalid', { pages: [], error: 'argumentos_invalidos' });
-          }
-          const known = offered.get(input.url);
-          // Sólo URLs que salieron de un web_search de este mismo worker: el modelo no elige destinos.
-          if (!known) return done('rejected', { pages: [], error: 'url_no_devuelta_por_web_search' });
-          if (known.complete) return done('cached', { pages: [known] });
-          if (fetches >= WORKER_LIMITS.fetches) return done('limit', { pages: [], error: 'limite_de_lecturas_alcanzado' });
-          fetches++;
-          // /extract también gasta créditos: cuenta contra el mismo tope global.
-          if (options.takeSearch && !(await options.takeSearch().catch(() => false))) {
-            return done('budget', { pages: [], error: 'presupuesto_de_busquedas_agotado' });
-          }
-          const page = await web.extract(input.url, signal);
-          if (!page) return done('empty', { pages: [], error: 'no_se_pudo_leer_la_pagina' });
-          remember(page);
-          return done('ok', { pages: [page] });
-        }
-        return done('rejected', { pages: [], error: 'herramienta_desconocida' });
-      } catch (error) {
-        signal.throwIfAborted();
-        const code = error instanceof WebSearchError ? error.code : 'unavailable';
-        return done(`error:${code}`, { pages: [], error: code === 'rate_limited' ? 'busqueda_limitada' : 'busqueda_no_disponible' });
-      }
+      });
     };
 
     const messages: WebMessage[] = [{ role: 'user', content: [{ text: JSON.stringify({ afirmacion: claim, fecha_actual: todayInArgentina(now()) }) }] }];

@@ -1,3 +1,4 @@
+import { observeAssistant, type Completed, type AssistantOptions, type Result } from '../observability/assistant.js';
 import { randomUUID } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { createVerifier } from '../verify/orchestrator.js';
@@ -6,6 +7,7 @@ import { record } from './http.js';
 import { ServiceError } from './types.js';
 
 export interface ExploreEndpoint {
+  completed?: Completed;
   authenticate: (authorization: string | undefined, signal: AbortSignal) => Promise<string>;
   explore: ReturnType<typeof createExplorer>;
   /** Modo Verificar (#285). Sin él, `modo: "verificar"` responde 404 antes de abrir el stream. */
@@ -49,7 +51,7 @@ export function parseQuestion(value: unknown): { pregunta: string; postId?: stri
     modo: value.modo === 'verificar' ? 'verificar' : 'explorar',
   };
 }
-export async function handleExplore(req: IncomingMessage, res: ServerResponse, endpoint: ExploreEndpoint, draining?: AbortSignal): Promise<void> {
+export async function handleExplore(req: IncomingMessage, res: ServerResponse, endpoint: ExploreEndpoint, draining?: AbortSignal, observer?: AssistantOptions): Promise<void> {
   const disconnected = new AbortController();
   const signal = AbortSignal.any([disconnected.signal, ...(draining ? [draining] : []), AbortSignal.timeout(45_000)]);
   // Reserve 2.5s of the total 45s deadline for final Identity validation.
@@ -67,26 +69,29 @@ export async function handleExplore(req: IncomingMessage, res: ServerResponse, e
     // Validate JWT via Identity before body processing, model access or SSE headers.
     const subject = await bounded(endpoint.authenticate(req.headers.authorization, signal), signal);
     const input = parseQuestion(await body(req, signal));
-    const verify = endpoint.verify;
-    if (input.modo === 'verificar' && !verify) throw new ServiceError(404, 'verify_disabled');
-    const requestId = randomUUID();
-    res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no' });
-    res.flushHeaders();
-    heartbeat = setInterval(() => { if (!res.destroyed) res.write(': keepalive\n\n'); }, 10_000);
-    heartbeat.unref();
-    emit('progreso', { fase: 'buscando', request_id: requestId });
-    const onProgress = (progress: unknown) => emit('progreso', progress);
-    const work: Promise<object> = input.modo === 'verificar'
-      ? verify!(input.pregunta, input.postId, req.headers.authorization!, generationSignal, onProgress, requestId)
-      : endpoint.explore(input.pregunta, input.postId, req.headers.authorization!, generationSignal, onProgress, requestId);
-    const result = await bounded(work, signal);
-    signal.throwIfAborted();
-    const currentSubject = await bounded(endpoint.authenticate(req.headers.authorization, signal), signal);
-    signal.throwIfAborted();
-    if (currentSubject !== subject) throw new ServiceError(401, 'invalid_token');
-    emit('resultado', result);
-    emit('fin', {});
-    res.end();
+    await observeAssistant(observer, input.modo, input.pregunta, signal, async () => {
+      const verify = endpoint.verify;
+      if (input.modo === 'verificar' && !verify) throw new ServiceError(404, 'verify_disabled');
+      const requestId = String(res.getHeader('X-Request-Id') ?? randomUUID());
+      res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no' });
+      res.flushHeaders();
+      heartbeat = setInterval(() => { if (!res.destroyed) res.write(': keepalive\n\n'); }, 10_000);
+      heartbeat.unref();
+      emit('progreso', { fase: 'buscando', request_id: requestId });
+      const onProgress = (progress: unknown) => emit('progreso', progress);
+      const work: Promise<Result> = input.modo === 'verificar'
+        ? verify!(input.pregunta, input.postId, req.headers.authorization!, generationSignal, onProgress, requestId)
+        : endpoint.explore(input.pregunta, input.postId, req.headers.authorization!, generationSignal, onProgress, requestId);
+      const result = await bounded(work, signal);
+      signal.throwIfAborted();
+      const currentSubject = await bounded(endpoint.authenticate(req.headers.authorization, signal), signal);
+      signal.throwIfAborted();
+      if (currentSubject !== subject) throw new ServiceError(401, 'invalid_token');
+      emit('resultado', result);
+      emit('fin', {});
+      res.end();
+      return result;
+    }, endpoint.completed);
   } catch (error) {
     if (disconnected.signal.aborted) return;
     const status = error instanceof ServiceError ? error.status : 503;
