@@ -32,6 +32,12 @@ describe('new-image deployment authorization', () => {
   });
 });
 
+it('keeps base-version rollback compatible with the older ConfigMap renderer', () => {
+  const render = steps.find((s: { name?: string }) => s.name?.startsWith('Render deployment'));
+  expect(render.run).toContain('if [ ! -f "$RUNNER_TEMP/configmap.yaml" ]');
+  expect(render.run).toContain('cp k8s/configmap.yaml "$RUNNER_TEMP/configmap.yaml"');
+});
+
 it('rejects an old successful CI rerun after main advances', async () => {
   await expect(verify([good], 'refs/heads/main', 'b'.repeat(40))).rejects.toThrow('current main HEAD');
 });

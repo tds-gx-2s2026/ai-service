@@ -22,5 +22,8 @@
     "typescript-eslint": "^8.70.0",
     "vitest": "^4.1.11",
     "yaml": "^2.8.2"
+  },
+  "dependencies": {
+    "@aws-sdk/client-bedrock-runtime": "^3.1176.0"
   }
 }

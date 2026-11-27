@@ -1,9 +1,9 @@
+import process from 'node:process';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import process from 'node:process';
 import { fileURLToPath, URL } from 'node:url';
 import { test } from 'node:test';
 import { loadDataset } from './dataset.mjs';

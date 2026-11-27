@@ -26,6 +26,7 @@ jobs:
       - run: npm run lint
       - run: npm run build
       - run: npm run test:coverage
+      - run: node --test evals/explore/score.test.mjs
       - uses: actions/upload-artifact@v4
         with:
           name: coverage-node-${{ matrix.node }}

@@ -3,19 +3,20 @@ import { readFileSync } from 'node:fs';
 import { parse } from 'yaml';
 // Deployment renderer is shared with the actual CD workflow.
 // @ts-expect-error JavaScript deployment script is intentionally outside tsc build.
-import { renderDeployment } from '../scripts/render-deployment.mjs';
+import { renderDeployment, renderConfigMap } from '../scripts/render-deployment.mjs';
 const template = readFileSync('k8s/deployment.yaml', 'utf8');
 const image = '123456789012.dkr.ecr.us-east-2.amazonaws.com/tds-group-2/ai-service';
 const sha = 'a'.repeat(40);
 describe('release deployment rendering', () => {
-  it('deploys the exact version inside namespace and quota, with no cloud credentials', () => {
+  it('deploys the exact version inside namespace and quota, using its dedicated IRSA identity', () => {
     const d = parse(renderDeployment(template, image, sha, 'hash'));
     expect(d.metadata.namespace).toBe('tds-group-2');
     expect(d.spec.template.spec.containers[0].image).toBe(`${image}:${sha}`);
     expect(d.spec.template.metadata.labels['app.kubernetes.io/version']).toBe(sha);
     expect(d.spec.template.metadata.annotations['checksum/config']).toBe('hash');
     expect(d.spec.strategy.type).toBe('Recreate');
-    expect(d.spec.template.spec.automountServiceAccountToken).toBe(false);
+    expect(d.spec.template.spec.automountServiceAccountToken).toBe(true);
+    expect(d.spec.template.spec.serviceAccountName).toBe('ai-service-sa');
     expect(d.spec.template.spec.containers[0].resources.limits).toEqual({ cpu: '500m', memory: '512Mi' });
     const service = parse(readFileSync('k8s/service.yaml', 'utf8'));
     expect(service.spec.type).toBe('ClusterIP');
@@ -27,4 +28,38 @@ describe('release deployment rendering', () => {
     expect(() => renderDeployment(template, image.replace('tds-group-2', 'tds-group-3'), sha, 'hash')).toThrow('repository');
     expect(() => renderDeployment(template.replace('namespace: tds-group-2', 'namespace: default'), image, sha, 'hash')).toThrow('scope');
   });
+});
+
+describe('runtime configuration rendering', () => {
+  const template = readFileSync('k8s/configmap.yaml', 'utf8');
+  const model = 'arn:aws:bedrock:us-east-2:123456789012:application-inference-profile/example';
+  it('keeps Explore off by default and uses internal service origins', () => {
+    const cm = parse(renderConfigMap(template, {}));
+    expect(cm.data.EXPLORE_ENABLED).toBe('false');
+    expect(cm.data.IDENTITY_SERVICE_URL).toBe('http://identity-service:8080');
+    expect(cm.data.POST_SERVICE_URL).toBe('http://post-service:3000');
+  });
+  it('renders the reviewed feature configuration from runtime settings', () => {
+    const cm = parse(renderConfigMap(template, { EXPLORE_ENABLED: 'true', AWS_REGION: 'us-east-2', BEDROCK_CHAT_MODEL_ID: model }));
+    expect(cm.data.BEDROCK_CHAT_MODEL_ID).toBe(model);
+    expect(cm.data.BEDROCK_REGION).toBe('us-east-2');
+    expect(cm.data.EXPLORE_ENABLED).toBe('true');
+  });
+  it.each([
+    { EXPLORE_ENABLED: 'yes' }, { EXPLORE_ENABLED: 'true' },
+    { EXPLORE_ENABLED: 'true', AWS_REGION: 'us-east-1', BEDROCK_CHAT_MODEL_ID: model },
+    { EXPLORE_ENABLED: 'true', AWS_REGION: 'us-east-2', BEDROCK_CHAT_MODEL_ID: 'direct-model' },
+  ])('rejects invalid feature configuration before applying it', (env) => expect(() => renderConfigMap(template, env)).toThrow());
+  it('rejects rendering another service or namespace', () => expect(() => renderConfigMap(template.replace('namespace: tds-group-2','namespace: default'), {})).toThrow('scope'));
+});
+
+it('ships an opt-in synthetic smoke without invoking it during image build', () => {
+  const docker = readFileSync('Dockerfile','utf8');
+  expect(docker).toContain('COPY --chown=node:node scripts/smoke-bedrock.mjs');
+  expect(docker).not.toMatch(/RUN.*smoke-bedrock/);
+  const workflow = parse(readFileSync('.github/workflows/deploy.yml','utf8'));
+  expect(workflow.on.workflow_dispatch.inputs.bedrock_smoke.default).toBe(false);
+  const smoke = workflow.jobs.deploy.steps.find((s: { name?: string }) => s.name?.startsWith('Verify Haiku'));
+  expect(smoke.if).toBe("github.event_name == 'workflow_dispatch' && inputs.bedrock_smoke && env.IS_ROLLBACK != 'true'");
+  expect(smoke.run).toContain('deployment/ai-service');
 });

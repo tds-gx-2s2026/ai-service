@@ -44,7 +44,8 @@ que ya contengan este workflow y sus manifests compatibles.
 - Un Service **ClusterIP**. Sin cambios al Ingress ni al Gateway.
 - Un ConfigMap; sin Secret vacío ni secretos innecesarios.
 - Requests: 100m CPU / 128Mi; limits: 500m / 512Mi.
-- Sin montaje de token de ServiceAccount; la base no llama AWS.
+- ServiceAccount `ai-service-sa` con token montado (IRSA): el pod recibe credenciales
+  temporales del rol `tds-group-2-ai-haiku`, que sólo puede invocar el perfil Haiku.
 - Usuario no root, filesystem read-only, sin capabilities, seccomp RuntimeDefault.
 
 En la auditoría había 6/8 pods y límites libres de 1 CPU / 1Gi. Esta base cabe;
@@ -74,9 +75,8 @@ Antes de habilitar Bedrock:
    restringida al namespace/ServiceAccount de AI y sólo el perfil Haiku acordado.
    El rol de embeddings Titan/Cohere no permite Haiku. No reutilizar ni ampliar
    por comodidad el rol compartido S3.
-2. Pedir al operador con permisos que aplique la ServiceAccount revisada. Nuestra
-   cuenta no puede crear ServiceAccounts. Cambiar el Deployment para usarla y
-   habilitar los tokens requeridos por IRSA; verificar identidad desde el pod.
+2. Hecho: la cátedra aplicó `ai-service-sa` y el Deployment la usa con el token
+   montado. Falta verificar la identidad desde el pod (smoke del workflow).
 3. Configurar el ARN del perfil existente y hacer una invocación mínima controlada;
    ACTIVE en el catálogo no es evidencia de acceso runtime ni de costo real.
 4. Agregar Langfuse/OTEL y sus secrets cuando exista código que los consuma;
@@ -92,3 +92,12 @@ no se reemplaza por esta base ni por el futuro rol de AI. No recrear SQS/DLQ.
 CI y prueba real del contenedor en verde; revisión de otro integrante; imagen
 ECR; rollout sano; probe con SHA correcto. Para cerrar **todo #284** también
 faltan los criterios funcionales de exploración/SSE, auth, cuotas y fallbacks.
+
+
+## Preparación runtime de Explorar — 25/11
+
+El Deployment del agente usa ai-service-sa, creada por la cátedra, con IRSA dedicado. El renderer completa el ConfigMap desde AI_EXPLORE_ENABLED (default false), AWS_REGION y BEDROCK_CHAT_MODEL_ID; su hash reinicia el pod al cambiar configuración. Valida perfil/región antes de aplicar. Las URL de Identity/Post son internas. No aplica ServiceAccounts ni amplía roles IAM.
+
+Los cuatro Secrets de despliegue del repo AI y el ARN del perfil fueron configurados a partir de la identidad/cluster/ECR verificados. AI_DEPLOY_ENABLED y AI_EXPLORE_ENABLED permanecen false. El rol CI existente ya confía en repos del grupo en main; no se modificó su confianza. Antes de activar: revisión de otro integrante, CI verde, merge y prueba runtime. El flag público del Gateway también sigue false.
+
+Tras revisión/merge, habilitar sólo AI_DEPLOY_ENABLED para desplegar el pod privado, manteniendo AI_EXPLORE_ENABLED y el flag público apagados. El workflow manual permite bedrock_smoke=true: ejecuta dentro del pod el smoke opt-in con un post/JWT ficticios; cobra una invocación mínima y no consulta datos reales. Verifica primero Haiku/IRSA sin abrir el endpoint de consultas. Sólo después de pasar permisos, Post y E2E se evalúa activar Explore y la UI. La imagen incluye el script, pero nunca se ejecuta durante build ni por defecto.
