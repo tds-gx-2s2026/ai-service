@@ -123,3 +123,29 @@ describe('Verificar deployment wiring', () => {
     expect(docker).not.toMatch(/RUN.*smoke-verify/);
   });
 });
+
+describe('despliegue de observabilidad', () => {
+  it('renderiza las credenciales sólo en el Secret opcional y las vacía al desactivar OTEL', async () => {
+    const { renderSecret } = await import('../scripts/render-deployment.mjs');
+    const template = readFileSync('k8s/secret.template.yaml', 'utf8');
+    const env = { OTEL_ENABLED: 'true', AI_JUDGE_SAMPLE_RATE: '0.1',
+      GRAFANA_OTLP_ENDPOINT: 'https://grafana.invalid', GRAFANA_OTLP_AUTHORIZATION: 'Basic prueba',
+      LANGFUSE_PUBLIC_KEY: 'publica-prueba', LANGFUSE_SECRET_KEY: 'privada-prueba', LANGFUSE_BASE_URL: 'https://lf.invalid' };
+    const cm = renderConfigMap(readFileSync('k8s/configmap.yaml', 'utf8'), env);
+    expect(parse(cm).data).toMatchObject({ OTEL_ENABLED: 'true', AI_JUDGE_SAMPLE_RATE: '0.1', OTEL_TRACES_SAMPLER_ARG: '1' });
+    expect(cm).not.toMatch(/Basic prueba|privada-prueba|lf\.invalid/);
+    const secret = parse(renderSecret(template, env));
+    expect(secret.stringData).toEqual({ OTEL_EXPORTER_OTLP_ENDPOINT: env.GRAFANA_OTLP_ENDPOINT,
+      OTEL_EXPORTER_OTLP_AUTHORIZATION: env.GRAFANA_OTLP_AUTHORIZATION,
+      LANGFUSE_PUBLIC_KEY: env.LANGFUSE_PUBLIC_KEY, LANGFUSE_SECRET_KEY: env.LANGFUSE_SECRET_KEY, LANGFUSE_BASE_URL: env.LANGFUSE_BASE_URL });
+    expect(parse(readFileSync('k8s/deployment.yaml', 'utf8')).spec.template.spec.containers[0].envFrom)
+      .toContainEqual({ secretRef: { name: secret.metadata.name, optional: true } });
+    expect(Object.values(parse(renderSecret(template, { ...env, OTEL_ENABLED: 'false' })).stringData).every(v => v === '')).toBe(true);
+    expect(() => renderSecret(template.replace('tds-group-2', 'default'), env)).toThrow('scope');
+    const workflow = parse(readFileSync('.github/workflows/deploy.yml', 'utf8')).jobs.deploy;
+    const step = workflow.steps.find((s: { name?: string }) => s.name?.startsWith('Render deployment'));
+    for (const name of Object.keys(env).slice(2)) expect(step.env[name]).toBe('${{ secrets.' + name + ' }}');
+    expect(workflow.env.AI_JUDGE_SAMPLE_RATE).toContain("|| '0'");
+    expect(workflow.env.OTEL_ENABLED).toContain("|| 'false'");
+  });
+});

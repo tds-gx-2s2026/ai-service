@@ -40,6 +40,9 @@ spec:
           envFrom:
             - configMapRef:
                 name: ai-service-config
+            - secretRef:
+                name: ai-service-observability
+                optional: true
           env:
             - name: APP_VERSION
               valueFrom:
