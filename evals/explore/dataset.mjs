@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import { URL } from 'node:url';
 
 export const DATASET_VERSION = 'explore-regression-v1';
 export const FIXTURE_NOW = '2026-11-24T12:00:00.000Z';
