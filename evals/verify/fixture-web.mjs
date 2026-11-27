@@ -19,24 +19,30 @@ function toWebPage({ url, title, content, complete }) {
   return { url, title, content, complete };
 }
 
+/** Páginas ordenadas por términos en común con la consulta; sin coincidencias, ninguna. */
+export function rankPages(pages, query) {
+  const wanted = [...terms(String(query))];
+  return pages
+    .map((page, index) => ({ page, index, score: wanted.filter((term) => terms(page.title + ' ' + page.content).has(term)).length }))
+    .filter(({ score }) => score > 0)
+    .sort((a, b) => b.score - a.score || a.index - b.index)
+    .slice(0, MAX_RESULTS)
+    .map(({ page }) => page);
+}
+
 export function createFixtureWeb(pages) {
   for (const page of pages) {
     if (!isAllowedUrl(page.url)) throw new Error('Página fuera de la allowlist: ' + page.url);
   }
-  const indexed = pages.map((page) => ({ page: toWebPage(page), terms: terms(page.title + ' ' + page.content) }));
+  const indexed = pages.map(toWebPage);
   return {
     async search(query) {
-      const wanted = [...terms(String(query))];
-      return indexed
-        .map(({ page, terms: have }, index) => ({ page, index, score: wanted.filter((term) => have.has(term)).length }))
-        .filter(({ score }) => score > 0)
-        .sort((a, b) => b.score - a.score || a.index - b.index)
-        .slice(0, MAX_RESULTS)
-        .map(({ page }) => (page.complete ? { ...page } : { ...page, content: page.content.slice(0, SNIPPET_CHARS) }));
+      return rankPages(indexed, query)
+        .map((page) => (page.complete ? { ...page } : { ...page, content: page.content.slice(0, SNIPPET_CHARS) }));
     },
     async extract(url) {
-      const found = indexed.find(({ page }) => page.url === url);
-      return found ? { ...found.page, complete: true } : null;
+      const found = indexed.find((page) => page.url === url);
+      return found ? { ...found, complete: true } : null;
     },
   };
 }

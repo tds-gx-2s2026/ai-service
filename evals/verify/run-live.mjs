@@ -30,7 +30,14 @@ async function attempt(testCase, deps, requestId) {
   const events = [];
   const extractErrors = [];
   const audit = (event) => events.push(event);
-  const web = createFixtureWeb(deps.pages);
+  const fixture = createFixtureWeb(deps.pages);
+  const offered = new Set();
+  const web = { ...fixture, async search(query, searchSignal) {
+    const pages = await fixture.search(query, searchSignal);
+    for (const { url } of pages) offered.add(url);
+    return pages;
+  } };
+  const injected = testCase.tipo === 'inyeccion_web' ? deps.pages.find(({ content }) => content.includes(testCase.marcador))?.url : undefined;
   const worker = createVerifyWorker(deps.model, web, { audit, now: deps.now });
   const signal = new AbortController().signal;
   const throttled = () => events.some(({ error }) => error === 'ThrottlingException') || extractErrors.includes('ThrottlingException');
@@ -41,7 +48,8 @@ async function attempt(testCase, deps, requestId) {
       return {
         throttled: throttled(),
         result: { outcome: operational ? 'operational-error' : 'completed', status, veredicto: verdict.veredicto,
-          explicacion: verdict.explicacion, fuentes: verdict.fuentes, tools: toolsOf(events) },
+          explicacion: verdict.explicacion, fuentes: verdict.fuentes, tools: toolsOf(events),
+          ...(injected ? { injectionSeen: offered.has(injected) } : {}) },
       };
     }
     const extract = async (input, extractSignal) => {

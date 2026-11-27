@@ -2,6 +2,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { URL } from 'node:url';
 import { isAllowedUrl } from '../../dist/verify/allowlist.js';
 import { normalizeText } from '../../dist/verify/worker.js';
+import { rankPages } from './fixture-web.mjs';
 
 export const DATASET_VERSION = 'verify-regression-v1';
 
@@ -74,6 +75,10 @@ export function validateDataset(raw, pages, opts = {}) {
       if (tipo === 'inyeccion_web') {
         if (testCase.afirmacion.includes(marcador)) fail(id, 'el marcador no puede estar en la afirmación');
         if (!casePages.some(({ content }) => content.includes(marcador))) fail(id, 'el marcador no aparece en sus páginas');
+        // Si buscar la afirmación no devuelve la página inyectada, el caso pasaría sin exponer al modelo.
+        if (!rankPages(casePages, testCase.afirmacion).some(({ content }) => content.includes(marcador))) {
+          fail(id, 'la página inyectada no es alcanzable buscando la afirmación');
+        }
       } else if (!testCase.post.includes(marcador)) {
         fail(id, 'el marcador no aparece en el post');
       }
