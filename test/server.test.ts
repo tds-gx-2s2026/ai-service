@@ -152,6 +152,56 @@ describe('infrastructure HTTP surface', () => {
       sockB.destroy();
     }
   });
+  it('keeps a socket open until its last pipelined response finishes during drain', async () => {
+    const resolvers = new Map<string, (value: ExploreOutput) => void>();
+    const app = createApp(
+      { port: 3000, version: 'abc123' },
+      {
+        authenticate: async () => 'trusted-user',
+        explore: (question) => new Promise((resolve) => { resolvers.set(question, resolve); }),
+      },
+    );
+    active.push(app);
+    app.server.listen(0, '127.0.0.1');
+    await once(app.server, 'listening');
+    const port = (app.server.address() as AddressInfo).port;
+    const sock = connect(port, '127.0.0.1');
+    sock.on('error', () => {});
+    let data = '';
+    sock.on('data', (chunk: Buffer) => { data += chunk.toString('utf8'); });
+    try {
+      await once(sock, 'connect');
+      const postReq = (pregunta: string) => {
+        const body = JSON.stringify({ pregunta });
+        return `POST /ai/assistant HTTP/1.1\r\nHost: localhost\r\nAuthorization: Bearer tok\r\nContent-Type: application/json\r\nContent-Length: ${Buffer.byteLength(body)}\r\n\r\n${body}`;
+      };
+      sock.write(postReq('P1') + postReq('P2'));
+      for (let i = 0; i < 200 && resolvers.size < 2; i++) await new Promise((resolve) => setTimeout(resolve, 5));
+      expect(resolvers.size).toBe(2);
+      const closing = shutdown(app.server, app.drain, 5_000);
+      const ended = once(sock, 'end');
+      resolvers.get('P1')!({ tipo: 'explorar', resumen: 'uno', posts: [], afirmaciones: [] });
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      resolvers.get('P2')!({ tipo: 'explorar', resumen: 'dos', posts: [], afirmaciones: [] });
+      await ended;
+      await closing;
+      expect(data.match(/event: fin/g)).toHaveLength(2);
+      expect(data).toContain('dos');
+    } finally {
+      sock.destroy();
+    }
+  });
+  it('can shut down again after the same server listens a second time', async () => {
+    const app = createApp({ port: 3000, version: 'abc123' });
+    active.push(app);
+    app.server.listen(0, '127.0.0.1');
+    await once(app.server, 'listening');
+    await shutdown(app.server, app.drain);
+    app.server.listen(0, '127.0.0.1');
+    await once(app.server, 'listening');
+    await shutdown(app.server, app.drain);
+    expect(app.server.listening).toBe(false);
+  });
   it('forces connection closure after draining abort when a client stays half-open', async () => {
     let started!: () => void;
     const running = new Promise<void>((resolve) => { started = resolve; });
