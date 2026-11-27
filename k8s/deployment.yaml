@@ -45,6 +45,13 @@ spec:
               valueFrom:
                 fieldRef:
                   fieldPath: metadata.labels['app.kubernetes.io/version']
+            # Verificar (#285). Opcional: sin el Secret el pod arranca igual mientras VERIFY_ENABLED sea false.
+            - name: TAVILY_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: ai-service-tavily
+                  key: api-key
+                  optional: true
           lifecycle:
             preStop:
               exec:

@@ -29,7 +29,14 @@ export function renderConfigMap(template, env) {
       !/^arn:aws(?:-us-gov|-cn)?:bedrock:[a-z0-9-]+:\d{12}:application-inference-profile\/[a-zA-Z0-9]+$/.test(modelId) || modelId.split(':')[3] !== region)) {
     throw new Error('Explore requires a same-region application inference profile');
   }
+  const verify = env.VERIFY_ENABLED || 'false';
+  if (!['true', 'false'].includes(verify)) throw new Error('VERIFY_ENABLED must be true or false');
+  if (verify === 'true' && enabled !== 'true') throw new Error('VERIFY_ENABLED requires EXPLORE_ENABLED=true');
+  const searches = env.VERIFY_DAILY_SEARCHES || '200';
+  if (!/^\d{1,5}$/.test(searches)) throw new Error('VERIFY_DAILY_SEARCHES must be an integer');
+  // TAVILY_API_KEY nunca va al ConfigMap: llega desde el Secret ai-service-tavily.
   cm.data = { ...cm.data, EXPLORE_ENABLED: enabled, BEDROCK_REGION: region, BEDROCK_CHAT_MODEL_ID: modelId,
+    VERIFY_ENABLED: verify, VERIFY_DAILY_SEARCHES: searches,
     IDENTITY_SERVICE_URL: 'http://identity-service:8080', POST_SERVICE_URL: 'http://post-service:3000' };
   return stringify(cm);
 }
