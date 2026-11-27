@@ -149,3 +149,26 @@ describe('despliegue de observabilidad', () => {
     expect(workflow.env.OTEL_ENABLED).toContain("|| 'false'");
   });
 });
+
+describe('validación de la observabilidad antes de aplicar', () => {
+  const ok = { OTEL_ENABLED: 'true', GRAFANA_OTLP_ENDPOINT: 'https://grafana.invalid/otlp', GRAFANA_OTLP_AUTHORIZATION: 'Basic dGVzdA==' };
+  const configmap = readFileSync('k8s/configmap.yaml', 'utf8');
+
+  it('rechaza flags mal escritos sin llegar al pod', () => {
+    expect(() => renderConfigMap(configmap, { OTEL_ENABLED: 'si' })).toThrow('OTEL_ENABLED');
+    for (const rate of ['0,1', '1.5', '-0.1', 'abc']) expect(() => renderConfigMap(configmap, { AI_JUDGE_SAMPLE_RATE: rate })).toThrow('AI_JUDGE_SAMPLE_RATE');
+    expect(parse(renderConfigMap(configmap, { OTEL_ENABLED: '', AI_JUDGE_SAMPLE_RATE: '' })).data).toMatchObject({ OTEL_ENABLED: 'false', AI_JUDGE_SAMPLE_RATE: '0' });
+  });
+
+  it('con OTEL activo exige Grafana y Langfuse completo o vacío, sin mostrar los valores', async () => {
+    const { renderSecret } = await import('../scripts/render-deployment.mjs');
+    const template = readFileSync('k8s/secret.template.yaml', 'utf8');
+    expect(() => renderSecret(template, ok)).not.toThrow();
+    expect(() => renderSecret(template, { ...ok, GRAFANA_OTLP_ENDPOINT: '' })).toThrow('GRAFANA_OTLP_ENDPOINT');
+    expect(() => renderSecret(template, { ...ok, GRAFANA_OTLP_ENDPOINT: 'http://grafana.invalid' })).toThrow('GRAFANA_OTLP_ENDPOINT');
+    expect(() => renderSecret(template, { ...ok, GRAFANA_OTLP_AUTHORIZATION: 'token-secreto' })).toThrow(/^GRAFANA_OTLP_AUTHORIZATION must be/);
+    expect(() => renderSecret(template, { ...ok, LANGFUSE_PUBLIC_KEY: 'publica' })).toThrow('Langfuse requires');
+    expect(() => renderSecret(template, { ...ok, LANGFUSE_PUBLIC_KEY: 'p', LANGFUSE_SECRET_KEY: 's', LANGFUSE_BASE_URL: 'http://lf.invalid' })).toThrow('LANGFUSE_BASE_URL');
+    expect(() => renderSecret(template, { OTEL_ENABLED: 'false', LANGFUSE_PUBLIC_KEY: 'p' })).not.toThrow();
+  });
+});
