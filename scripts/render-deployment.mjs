@@ -23,7 +23,7 @@ export function renderConfigMap(template, env) {
   if (cm.kind !== 'ConfigMap' || cm.metadata.namespace !== 'tds-group-2' || cm.metadata.name !== 'ai-service-config') throw new Error('Unexpected ConfigMap scope');
   const enabled = env.EXPLORE_ENABLED ?? 'false';
   if (!['true', 'false'].includes(enabled)) throw new Error('EXPLORE_ENABLED must be true or false');
-  const region = env.AWS_REGION ?? '';
+  const region = env.BEDROCK_REGION || env.AWS_REGION || '';
   const modelId = env.BEDROCK_CHAT_MODEL_ID ?? '';
   if (enabled === 'true' && (!/^[a-z]{2}(?:-[a-z]+)+-\d$/.test(region) ||
       !/^arn:aws(?:-us-gov|-cn)?:bedrock:[a-z0-9-]+:\d{12}:application-inference-profile\/[a-zA-Z0-9]+$/.test(modelId) || modelId.split(':')[3] !== region)) {

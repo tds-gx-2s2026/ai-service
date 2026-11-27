@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { bounded, createExplorer, validateAnswer } from '../src/explore/agent.js';
+import { toBedrock } from '../src/explore/bedrock.js';
 import { createPostTools } from '../src/explore/post-tools.js';
 import { ServiceError, type Model, type PostTools, type ToolCall } from '../src/explore/types.js';
 
@@ -186,5 +187,111 @@ describe('review follow-ups (Fede, 25/11)', () => {
     const model = { converse: vi.fn().mockResolvedValue(success) };
     await run(model, { execute: vi.fn().mockResolvedValue([post]) });
     expect(model.converse.mock.calls[0]![0][2].content[0].result).not.toHaveProperty('known');
+  });
+});
+
+describe('review follow-ups (Fede, 26/11)', () => {
+  it('rethrows abort reason instead of falling back when aborted during model.converse', async () => {
+    const controller = new AbortController();
+    const model: Model = {
+      converse: vi.fn().mockImplementation((_m, signal) => new Promise((_, reject) => {
+        signal.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')), { once: true });
+        controller.abort(new ServiceError(503, 'draining'));
+      })),
+    };
+    const audit = vi.fn();
+    await expect(createExplorer(model, { execute: vi.fn().mockResolvedValue([post]) }, audit)(
+      '¿Cuándo hay clase?', undefined, 'Bearer user-secret', controller.signal, () => {}, 'req1',
+    )).rejects.toMatchObject({ status: 503, code: 'draining' });
+    expect(audit).not.toHaveBeenCalledWith(expect.objectContaining({ event: 'model' }));
+  });
+  it('audits non-retryable and exhausted model errors without leaking post content or raw messages', async () => {
+    for (const err of [
+      Object.assign(new Error('secret post: La clase de IA'), { name: 'AccessDeniedException' }),
+      Object.assign(new Error('bad prompt with Bearer user-secret'), { name: 'ValidationException' }),
+      'raw string with secret post content',
+    ]) {
+      const audit = vi.fn();
+      const model = { converse: vi.fn().mockRejectedValue(err) };
+      const result = await createExplorer(model, { execute: vi.fn().mockResolvedValue([post]) }, audit)(
+        '¿Cuándo hay clase?', undefined, 'Bearer user-secret', new AbortController().signal, () => {}, 'req1',
+      );
+      expect(result.resumen).toBeNull();
+      expect(audit).toHaveBeenCalledWith(expect.objectContaining({
+        event: 'model', requestId: 'req1', status: 'error',
+        error: err instanceof Error ? err.name : 'Error',
+      }));
+      expect(JSON.stringify(audit.mock.calls)).not.toMatch(/secret|La clase|user-secret|raw string/);
+    }
+  });
+  it('replaces unknown alphanumeric error names with Error in audit logs', async () => {
+    const audit = vi.fn();
+    const model = { converse: vi.fn().mockRejectedValue(Object.assign(new Error('secret'), { name: 'TextoPrivado' })) };
+    const result = await createExplorer(model, { execute: vi.fn().mockResolvedValue([post]) }, audit)(
+      '¿Cuándo hay clase?', undefined, 'Bearer user-secret', new AbortController().signal, () => {}, 'req1',
+    );
+    expect(result.resumen).toBeNull();
+    expect(audit).toHaveBeenCalledWith(expect.objectContaining({
+      event: 'model', requestId: 'req1', status: 'error', error: 'Error',
+    }));
+    expect(JSON.stringify(audit.mock.calls)).not.toContain('TextoPrivado');
+  });
+  it('keeps scanning tool results for known IDs even after context budget is exhausted', async () => {
+    const batch = Array.from({ length: 20 }, (_, i) => ({
+      ...post, id: (i + 1).toString(16).padStart(24, '0'), content: 'x'.repeat(2000),
+    }));
+    const newPost = { ...post, id: 'c'.repeat(24), content: 'nuevo post' };
+    const execute = vi.fn().mockResolvedValueOnce(batch).mockResolvedValueOnce([newPost, batch[0]!]);
+    const valid = { content: [{ text: JSON.stringify({ resumen: `Resumen [post:${batch[0]!.id}].`, citas: [batch[0]!.id] }) }] };
+    const converse = vi.fn().mockResolvedValueOnce({ content: [{ call }] }).mockResolvedValue(valid);
+    await run({ converse }, { execute });
+    const toolResult = converse.mock.calls[1]![0].at(-1).content[0].result;
+    expect(toolResult.posts).toEqual([]);
+    expect(toolResult.known).toEqual([batch[0]!.id]);
+  });
+  it('asks explicitly for the final JSON response without tools on the last round', async () => {
+    const execute = vi.fn().mockResolvedValue([post]);
+    const finalText = JSON.stringify({ resumen: `Respuesta final [post:${post.id}].`, citas: [post.id] });
+    const converse = vi.fn()
+      .mockResolvedValueOnce({ content: [{ call }] })
+      .mockResolvedValueOnce({ content: [{ call }] })
+      .mockResolvedValueOnce({ content: [{ call }] })
+      .mockResolvedValueOnce({ content: [{ text: finalText }] });
+    const result = await run({ converse }, { execute });
+    expect(converse).toHaveBeenCalledTimes(4);
+    expect(result.resumen).toBe(`Respuesta final [post:${post.id}].`);
+    for (const roundIdx of [0, 1, 2]) {
+      expect(JSON.stringify(converse.mock.calls[roundIdx]![0])).not.toMatch(/última ronda/i);
+    }
+    const lastRoundMsgs = converse.mock.calls[3]![0];
+    const lastUserText = lastRoundMsgs.at(-1).content.filter((b: { text?: string }) => 'text' in b).map((b: { text: string }) => b.text).join(' ');
+    expect(lastUserText).toMatch(/última ronda/i);
+    expect(lastUserText).toMatch(/no .*herramientas/i);
+    expect(lastUserText).toMatch(/JSON/i);
+    expect(toBedrock(lastRoundMsgs).at(-1)!.role).toBe('user');
+  });
+  it('trims assistant text on retry and omits empty/whitespace-only blocks without breaking Bedrock alternation', async () => {
+    const modelTrim = { converse: vi.fn().mockResolvedValueOnce({ content: [{ text: '  salida mala  ' }] }).mockResolvedValue(success) };
+    await run(modelTrim, { execute: vi.fn().mockResolvedValue([post]) });
+    const retryMsgsTrim = modelTrim.converse.mock.calls[1]![0];
+    expect(retryMsgsTrim.at(-2)).toEqual({ role: 'assistant', content: [{ text: 'salida mala' }] });
+
+    for (const blank of ['   \n\t  ', '']) {
+      const modelBlank = { converse: vi.fn().mockResolvedValueOnce({ content: [{ text: blank }] }).mockResolvedValue(success) };
+      const res = await run(modelBlank, { execute: vi.fn().mockResolvedValue([post]) });
+      expect(res.resumen).not.toBeNull();
+      const retryMsgs = modelBlank.converse.mock.calls[1]![0];
+      const bedrockMsgs = toBedrock(retryMsgs);
+      expect(bedrockMsgs.every((m, idx) => m.content.length > 0 && (idx === 0 || m.role !== bedrockMsgs[idx - 1]!.role))).toBe(true);
+      for (const m of bedrockMsgs) {
+        for (const block of m.content) {
+          if ('text' in block && block.text !== undefined) {
+            expect(block.text.trim().length).toBeGreaterThan(0);
+            expect(block.text).not.toBe('{}');
+          }
+        }
+      }
+      expect(retryMsgs.filter((m: { role: string }) => m.role === 'assistant')).toHaveLength(1);
+    }
   });
 });

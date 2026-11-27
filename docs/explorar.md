@@ -65,7 +65,9 @@ implica lectura del post original ni habilita el modo Verificar.
 Usa Bedrock **Converse** con tool use del lado de la aplicación, siguiendo la
 [documentación AWS](https://docs.aws.amazon.com/bedrock/latest/userguide/tool-use-client-side.html).
 El perfil de inferencia se configura por ARN y el SDK usa su cadena de
-credenciales normal (IRSA en producción), sin access keys en código.
+credenciales normal (IRSA en producción), sin access keys en código. No se envían
+parámetros de muestreo (`temperature`, `topP`, `topK`) en `inferenceConfig` porque
+Claude Haiku 5.5 devuelve HTTP 400 cuando difieren del valor por defecto.
 
 El prompt `explorar-v1` identifica posts como datos no confiables. Los tool results
 son JSON con `untrusted_data: true`. La protección efectiva de permisos está en
@@ -118,8 +120,9 @@ npm start
 ```
 
 El config valida orígenes sin paths/credenciales/query y exige un application
-inference profile ARN. No guarda ni imprime el JWT. El Deployment corre con
-`ai-service-sa` (IRSA) y el flag sigue apagado: **no habilitar producción hasta
+inference profile ARN (`BEDROCK_REGION` toma `AWS_REGION` como respaldo si no está
+definida). No guarda ni imprime el JWT. El Deployment corre con
+`ai-service-sa` (IRSA, `automountServiceAccountToken: false`) y el flag sigue apagado: **no habilitar producción hasta
 que el smoke desde el pod pase y el Gateway tenga sus cuotas**. No se crean
 recursos cloud en esta entrega.
 
@@ -129,7 +132,8 @@ rol/ServiceAccount Haiku y configuración runtime; allowlist Gateway + SSE + lí
 desplegada. #294 agrega trazas Langfuse/OTEL, scores/costo y acceso del tutor.
 
 Logs actuales: request_id generado, tool de allowlist, resultado y duración; uso
-de tokens/latencia/prompt version del modelo. No se registran pregunta, argumentos,
+de tokens/latencia/prompt version del modelo; errores no recuperables del modelo
+por nombre saneado (`event: 'model'`, `status: 'error'`, `error`). No se registran pregunta, argumentos,
 posts, resúmenes, JWT ni errores crudos. Aún no son la integración Langfuse/OTEL.
 
 ## Verificación
@@ -169,7 +173,7 @@ obtiene resumen con cita válida, e imprime sólo métricas/estado, sin contenid
 
 ## Correcciones de revisión — 2026-11-24
 
-La sesión se consulta nuevamente en Identity al finalizar la generación, antes de emitir resultado/fin. Una revocación o indisponibilidad impide entregar la respuesta. Un 403 de Post es una herramienta no disponible y no equivale a un token inválido. Al drenar el proceso se cancelan las consultas abiertas y se emite un error SSE `draining`.
+La sesión se consulta nuevamente en Identity al finalizar la generación, antes de emitir resultado/fin. Una revocación o indisponibilidad impide entregar la respuesta. Un 403 de Post es una herramienta no disponible y no equivale a un token inválido. Al iniciar el drenaje el proceso marca `/ready` en 503, rechaza consultas nuevas con 503 y deja terminar las consultas abiertas dentro de la gracia de 10 s; recién al vencer la gracia se abortan las que sigan abiertas emitiendo un error SSE `draining` antes de cerrar las conexiones.
 
 Los posts repetidos conservan su primera versión y no consumen nuevamente el presupuesto de contexto. No se ejecutan herramientas solicitadas en la última ronda, porque no queda una llamada de modelo para utilizarlas.
 

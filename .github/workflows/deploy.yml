@@ -38,6 +38,7 @@ jobs:
       IMAGE_TAG: ${{ inputs.sha || github.event.workflow_run.head_sha || github.sha }}
       IS_ROLLBACK: ${{ github.event_name == 'workflow_dispatch' && inputs.sha != '' }}
       EXPLORE_ENABLED: ${{ vars.AI_EXPLORE_ENABLED || 'false' }}
+      BEDROCK_REGION: ${{ vars.BEDROCK_REGION || secrets.BEDROCK_REGION }}
       BEDROCK_CHAT_MODEL_ID: ${{ vars.BEDROCK_CHAT_MODEL_ID }}
     steps:
       - name: Validate SHA and required settings

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import type { createExplorer } from './agent.js';
+import { bounded, type createExplorer } from './agent.js';
 import { record } from './http.js';
 import { ServiceError } from './types.js';
 
@@ -56,7 +56,7 @@ export async function handleExplore(req: IncomingMessage, res: ServerResponse, e
       throw new ServiceError(401, 'invalid_token');
     }
     // Validate JWT via Identity before body processing, model access or SSE headers.
-    const subject = await endpoint.authenticate(req.headers.authorization, signal);
+    const subject = await bounded(endpoint.authenticate(req.headers.authorization, signal), signal);
     const input = parseQuestion(await body(req, signal));
     const requestId = randomUUID();
     res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no' });
@@ -64,10 +64,13 @@ export async function handleExplore(req: IncomingMessage, res: ServerResponse, e
     heartbeat = setInterval(() => { if (!res.destroyed) res.write(': keepalive\n\n'); }, 10_000);
     heartbeat.unref();
     emit('progreso', { fase: 'buscando', request_id: requestId });
-    const result = await endpoint.explore(input.pregunta, input.postId, req.headers.authorization!, generationSignal,
-      (progress) => emit('progreso', progress), requestId);
+    const result = await bounded(
+      endpoint.explore(input.pregunta, input.postId, req.headers.authorization!, generationSignal,
+        (progress) => emit('progreso', progress), requestId),
+      signal,
+    );
     signal.throwIfAborted();
-    const currentSubject = await endpoint.authenticate(req.headers.authorization, signal);
+    const currentSubject = await bounded(endpoint.authenticate(req.headers.authorization, signal), signal);
     signal.throwIfAborted();
     if (currentSubject !== subject) throw new ServiceError(401, 'invalid_token');
     emit('resultado', result);

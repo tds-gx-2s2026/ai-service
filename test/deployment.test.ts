@@ -15,8 +15,11 @@ describe('release deployment rendering', () => {
     expect(d.spec.template.metadata.labels['app.kubernetes.io/version']).toBe(sha);
     expect(d.spec.template.metadata.annotations['checksum/config']).toBe('hash');
     expect(d.spec.strategy.type).toBe('Recreate');
-    expect(d.spec.template.spec.automountServiceAccountToken).toBe(true);
+    // El webhook de IRSA monta su propio token proyectado `aws-iam-token`, sin exponer el token de la API de Kubernetes.
+    expect(d.spec.template.spec.automountServiceAccountToken).toBe(false);
     expect(d.spec.template.spec.serviceAccountName).toBe('ai-service-sa');
+    const sa = parse(readFileSync('ops/haiku/serviceaccount.template.yaml', 'utf8'));
+    expect(sa.automountServiceAccountToken).toBe(false);
     expect(d.spec.template.spec.containers[0].resources.limits).toEqual({ cpu: '500m', memory: '512Mi' });
     const service = parse(readFileSync('k8s/service.yaml', 'utf8'));
     expect(service.spec.type).toBe('ClusterIP');
@@ -45,9 +48,23 @@ describe('runtime configuration rendering', () => {
     expect(cm.data.BEDROCK_REGION).toBe('us-east-2');
     expect(cm.data.EXPLORE_ENABLED).toBe('true');
   });
+  it('uses BEDROCK_REGION precedence over AWS_REGION for cross-region Bedrock profiles', () => {
+    const cm = parse(renderConfigMap(template, {
+      EXPLORE_ENABLED: 'true', AWS_REGION: 'us-east-1', BEDROCK_REGION: 'us-east-2', BEDROCK_CHAT_MODEL_ID: model,
+    }));
+    expect(cm.data.BEDROCK_REGION).toBe('us-east-2');
+    expect(cm.data.BEDROCK_CHAT_MODEL_ID).toBe(model);
+    const fallback = parse(renderConfigMap(template, {
+      EXPLORE_ENABLED: 'true', AWS_REGION: 'us-east-2', BEDROCK_REGION: '', BEDROCK_CHAT_MODEL_ID: model,
+    }));
+    expect(fallback.data.BEDROCK_REGION).toBe('us-east-2');
+    const workflow = parse(readFileSync('.github/workflows/deploy.yml', 'utf8'));
+    expect(workflow.jobs.deploy.env.BEDROCK_REGION).toContain('BEDROCK_REGION');
+  });
   it.each([
     { EXPLORE_ENABLED: 'yes' }, { EXPLORE_ENABLED: 'true' },
     { EXPLORE_ENABLED: 'true', AWS_REGION: 'us-east-1', BEDROCK_CHAT_MODEL_ID: model },
+    { EXPLORE_ENABLED: 'true', AWS_REGION: 'us-east-2', BEDROCK_REGION: 'us-east-1', BEDROCK_CHAT_MODEL_ID: model },
     { EXPLORE_ENABLED: 'true', AWS_REGION: 'us-east-2', BEDROCK_CHAT_MODEL_ID: 'direct-model' },
   ])('rejects invalid feature configuration before applying it', (env) => expect(() => renderConfigMap(template, env)).toThrow());
   it('rejects rendering another service or namespace', () => expect(() => renderConfigMap(template.replace('namespace: tds-group-2','namespace: default'), {})).toThrow('scope'));

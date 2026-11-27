@@ -4,12 +4,15 @@ import { TOOL_NAMES } from './post-tools.js';
 import { ServiceError, type ExploreOutput, type Message, type Model, type PostEvidence, type PostTools, type Progress, type ToolCall } from './types.js';
 
 export const LIMITS = { modelCalls: 4, toolsPerRound: 3, deadlineMs: 45_000 } as const;
-export interface AuditEvent { event: string; requestId: string; tool?: string; status?: string; durationMs?: number }
+export interface AuditEvent { event: string; requestId: string; tool?: string; status?: string; error?: string; durationMs?: number }
 export type Audit = (event: AuditEvent) => void;
+const FINAL_ROUND_NOTE = 'Última ronda disponible: no llames más herramientas. Respondé únicamente con la salida final en JSON {"resumen":"texto con citas [post:ID]","citas":["ID"]} (sólo IDs recuperados y marcadores [post:ID], sin URLs) o {} si no hay evidencia suficiente.';
+const RETRY_NOTE = 'Salida inválida. Reintentá una sola vez con JSON {resumen,citas}; sólo IDs recuperados y marcadores [post:ID], sin URLs.';
 
 // Also bound injected/misbehaving transports which fail to honor AbortSignal.
 export async function bounded<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
-  if (signal.aborted) { void work.catch(() => {}); signal.throwIfAborted(); }
+  void work.catch(() => {});
+  if (signal.aborted) signal.throwIfAborted();
   let abort: () => void = () => {};
   try {
     return await Promise.race([work, new Promise<never>((_, reject) => {
@@ -36,6 +39,22 @@ export function validateAnswer(text: string, evidence: Map<string, PostEvidence>
     return { tipo: 'explorar', resumen: value.resumen, posts: [...new Set<string>(ids)].map((id) => evidence.get(id)!), afirmaciones: [] };
   } catch { return null; }
 }
+const SAFE_MODEL_ERRORS = new Set([
+  'ThrottlingException',
+  'AccessDeniedException',
+  'ValidationException',
+  'ResourceNotFoundException',
+  'ConflictException',
+  'ServiceUnavailableException',
+  'ModelTimeoutException',
+  'ModelNotReadyException',
+  'ModelErrorException',
+  'InternalServerException',
+  'ServiceQuotaExceededException',
+  'TimeoutError',
+  'AbortError',
+]);
+
 function retryable(error: unknown): boolean {
   return error instanceof Error && ['ThrottlingException', 'ServiceUnavailableException', 'ModelTimeoutException', 'TimeoutError'].includes(error.name);
 }
@@ -58,7 +77,7 @@ export function createExplorer(model: Model, tools: PostTools, audit: Audit = ()
         const known: string[] = []; // Already retrieved: tell the model by ID without resending or recounting content.
         for (const post of found.slice(0, 20)) {
           if (evidence.has(post.id)) { if (!known.includes(post.id)) known.push(post.id); continue; }
-          if (contextChars >= 40_000 || (evidence.size >= 40 && !evidence.has(post.id))) break;
+          if (contextChars >= 40_000 || evidence.size >= 40) continue;
           const kept = { ...post, content: post.content.slice(0, Math.min(2000, 40_000 - contextChars)) };
           contextChars += kept.content.length;
           evidence.set(kept.id, kept); posts.push(kept);
@@ -86,14 +105,21 @@ export function createExplorer(model: Model, tools: PostTools, audit: Audit = ()
       for (let round = 0; round < LIMITS.modelCalls; round++) {
         signal.throwIfAborted();
         progress({ fase: 'pensando' });
+        const roundMessages = round + 1 === LIMITS.modelCalls
+          ? [...messages.slice(0, -1), { role: 'user' as const, content: [...messages.at(-1)!.content, { text: FINAL_ROUND_NOTE }] }]
+          : messages;
+        const started = Date.now();
         let reply;
-        try { reply = await bounded(model.converse(messages, signal), signal); }
+        try { reply = await bounded(model.converse(roundMessages, signal), signal); }
         catch (error) {
+          signal.throwIfAborted();
           if (!retried && retryable(error) && round + 1 < LIMITS.modelCalls) {
             retried = true;
             await delay(250, undefined, { signal });
             continue;
           }
+          const safeError = error instanceof Error && SAFE_MODEL_ERRORS.has(error.name) ? error.name : 'Error';
+          audit({ event: 'model', requestId, status: 'error', error: safeError, durationMs: Date.now() - started });
           return fallback('No se pudo generar el resumen. Se muestran los posts recuperados.');
         }
         const calls = reply.content.flatMap((block) => 'call' in block ? [block.call] : []);
@@ -125,9 +151,14 @@ export function createExplorer(model: Model, tools: PostTools, audit: Audit = ()
         const answer = validateAnswer(text, evidence);
         if (answer) { progress({ fase: 'finalizando' }); return answer; }
         if (++invalid > 1) return fallback('Se descartó el resumen porque sus citas o formato no eran válidos.');
-        messages.push({ role: 'assistant', content: [{ text: text.slice(0, 8000) || '{}' }] }, {
-          role: 'user', content: [{ text: 'Salida inválida. Reintentá una sola vez con JSON {resumen,citas}; sólo IDs recuperados y marcadores [post:ID], sin URLs.' }],
-        });
+        const trimmed = text.trim().slice(0, 8000).trim();
+        if (trimmed) {
+          messages.push({ role: 'assistant', content: [{ text: trimmed }] }, { role: 'user', content: [{ text: RETRY_NOTE }] });
+        } else {
+          // Bedrock rechaza bloques de texto vacíos o de solo espacios; si queda vacío no se envía ese bloque.
+          const last = messages.at(-1)!;
+          messages[messages.length - 1] = { role: 'user', content: [...last.content, { text: RETRY_NOTE }] };
+        }
       }
       return fallback('Se alcanzó el límite de rondas del agente.');
     } catch (error) {

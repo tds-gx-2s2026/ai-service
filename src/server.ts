@@ -1,13 +1,33 @@
 import { createServer, type Server } from 'node:http';
+import type { Socket } from 'node:net';
 import type { Config } from './config.js';
 import { ServiceError } from './explore/types.js';
 import { handleExplore, type ExploreEndpoint } from './explore/endpoint.js';
+
+const abortByServer = new WeakMap<Server, () => void>();
+const shutdownByServer = new WeakMap<Server, Promise<void>>();
+// Respuestas pendientes por socket: con HTTP/1.1 pipelining puede haber varias en el mismo socket.
+const pendingBySocket = new WeakMap<Socket, number>();
 
 // The assistant remains private/disabled until its dependencies are configured.
 export function createApp(config: Config, endpoint?: ExploreEndpoint): { server: Server; drain: () => void } {
   let ready = true;
   const draining = new AbortController();
   const server = createServer((req, res) => {
+    const { socket } = req;
+    if (!ready) res.setHeader('Connection', 'close');
+    pendingBySocket.set(socket, (pendingBySocket.get(socket) ?? 0) + 1);
+    let settled = false;
+    const settle = () => {
+      if (settled) return;
+      settled = true;
+      const left = (pendingBySocket.get(socket) ?? 1) - 1;
+      pendingBySocket.set(socket, left);
+      // Durante el apagado, el socket se cierra recién cuando termina su última respuesta.
+      if (left === 0 && !server.listening) socket.end();
+    };
+    res.once('finish', settle);
+    res.once('close', settle);
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -42,20 +62,35 @@ export function createApp(config: Config, endpoint?: ExploreEndpoint): { server:
   server.requestTimeout = 10_000;
   server.headersTimeout = 10_000;
   server.keepAliveTimeout = 5_000;
-  return { server, drain: () => { ready = false; draining.abort(new ServiceError(503, 'draining')); } };
+  abortByServer.set(server, () => draining.abort(new ServiceError(503, 'draining')));
+  return { server, drain: () => { ready = false; } };
 }
 
-// Idempotent shutdown: stop accepting traffic and bound in-flight requests.
+// Apagado idempotente: deja de aceptar tráfico y acota las consultas en curso con una ventana de gracia.
 export function shutdown(server: Server, drain: () => void, graceMs = 10_000): Promise<void> {
+  const existing = shutdownByServer.get(server);
+  // Se reutiliza mientras el servidor siga cerrado; si volvió a escuchar, es un apagado nuevo.
+  if (existing && !server.listening) return existing;
   drain();
-  return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => server.closeAllConnections(), graceMs);
+  const closing = new Promise<void>((resolve, reject) => {
+    let forceTimer: ReturnType<typeof setTimeout> | undefined;
+    const timer = setTimeout(() => {
+      const abort = abortByServer.get(server);
+      if (!abort) { server.closeAllConnections(); return; }
+      // Recién al vencer la gracia se abortan las consultas activas para que reciban `event: error` (`draining`).
+      abort();
+      forceTimer = setTimeout(() => server.closeAllConnections(), 50);
+      forceTimer.unref();
+    }, graceMs);
     timer.unref();
     server.close((error) => {
       clearTimeout(timer);
+      clearTimeout(forceTimer);
       if (error) reject(error);
       else resolve();
     });
     server.closeIdleConnections();
   });
+  shutdownByServer.set(server, closing);
+  return closing;
 }
