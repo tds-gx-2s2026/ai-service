@@ -80,3 +80,46 @@ it('ships an opt-in synthetic smoke without invoking it during image build', () 
   expect(smoke.if).toBe("github.event_name == 'workflow_dispatch' && inputs.bedrock_smoke && env.IS_ROLLBACK != 'true'");
   expect(smoke.run).toContain('deployment/ai-service');
 });
+
+describe('Verificar deployment wiring', () => {
+  const cmTemplate = readFileSync('k8s/configmap.yaml', 'utf8');
+  const model = 'arn:aws:bedrock:us-east-2:123456789012:application-inference-profile/example';
+  const explore = { EXPLORE_ENABLED: 'true', AWS_REGION: 'us-east-2', BEDROCK_CHAT_MODEL_ID: model };
+  it('keeps Verificar off by default and never renders the Tavily key into the ConfigMap', () => {
+    const cm = parse(renderConfigMap(cmTemplate, { ...explore, TAVILY_API_KEY: 'tvly-should-not-appear' }));
+    expect(cm.data.VERIFY_ENABLED).toBe('false');
+    expect(cm.data.VERIFY_DAILY_SEARCHES).toBe('200');
+    expect(JSON.stringify(cm)).not.toContain('tvly-');
+  });
+  it('renders Verificar only on top of Explore, with a numeric search budget', () => {
+    const cm = parse(renderConfigMap(cmTemplate, { ...explore, VERIFY_ENABLED: 'true', VERIFY_DAILY_SEARCHES: '50' }));
+    expect(cm.data).toMatchObject({ VERIFY_ENABLED: 'true', VERIFY_DAILY_SEARCHES: '50' });
+    expect(() => renderConfigMap(cmTemplate, { VERIFY_ENABLED: 'true' })).toThrow('requires EXPLORE_ENABLED');
+    expect(() => renderConfigMap(cmTemplate, { ...explore, VERIFY_ENABLED: 'yes' })).toThrow('VERIFY_ENABLED');
+    expect(() => renderConfigMap(cmTemplate, { ...explore, VERIFY_DAILY_SEARCHES: 'mucho' })).toThrow('VERIFY_DAILY_SEARCHES');
+  });
+  it('reads the Tavily key from an optional Secret', () => {
+    const d = parse(renderDeployment(template, image, sha, 'hash'));
+    const env = d.spec.template.spec.containers[0].env.find((e: { name: string }) => e.name === 'TAVILY_API_KEY');
+    expect(env.valueFrom.secretKeyRef).toEqual({ name: 'ai-service-tavily', key: 'api-key', optional: true });
+  });
+  it('syncs the Secret from a file before applying, and ships an opt-in verify smoke', () => {
+    const workflow = parse(readFileSync('.github/workflows/deploy.yml', 'utf8'));
+    const steps = workflow.jobs.deploy.steps as { name?: string; run?: string; if?: string; env?: Record<string, string> }[];
+    const sync = steps.findIndex((s) => s.name?.startsWith('Sync the Tavily'));
+    const apply = steps.findIndex((s) => s.name?.startsWith('Apply only'));
+    expect(sync).toBeGreaterThan(-1);
+    expect(sync).toBeLessThan(apply);
+    expect(steps[sync]!.run).toContain('--from-file=api-key=');
+    expect(steps[sync]!.run).not.toContain('--from-literal');
+    expect(steps[sync]!.env!.TAVILY_API_KEY).toBe('${{ secrets.TAVILY_API_KEY }}');
+    expect(workflow.jobs.deploy.env.VERIFY_ENABLED).toContain('AI_VERIFY_ENABLED');
+    expect(workflow.on.workflow_dispatch.inputs.verify_smoke.default).toBe(false);
+    const smoke = steps.find((s) => s.name?.startsWith('Verify Verificar'))!;
+    expect(smoke.if).toBe("github.event_name == 'workflow_dispatch' && inputs.verify_smoke && env.IS_ROLLBACK != 'true'");
+    expect(smoke.run).toContain('RUN_VERIFY_SMOKE=true node scripts/smoke-verify.mjs');
+    const docker = readFileSync('Dockerfile', 'utf8');
+    expect(docker).toContain('COPY --chown=node:node scripts/smoke-verify.mjs');
+    expect(docker).not.toMatch(/RUN.*smoke-verify/);
+  });
+});

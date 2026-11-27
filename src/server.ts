@@ -56,7 +56,7 @@ export function createApp(config: Config, endpoint?: ExploreEndpoint): { server:
       status: healthy ? 'ok' : 'draining',
       service: 'ai-service',
       version: config.version,
-      capabilities: endpoint ? ['explorar'] : [],
+      capabilities: endpoint ? (endpoint.verify ? ['explorar', 'verificar'] : ['explorar']) : [],
     }));
   });
   server.requestTimeout = 10_000;

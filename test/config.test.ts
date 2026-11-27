@@ -36,3 +36,30 @@ describe('BEDROCK_REGION and AWS_REGION fallback', () => {
     expect(() => loadConfig({ EXPLORE_ENABLED: 'true', AWS_REGION: 'us-east-2', BEDROCK_CHAT_MODEL_ID: base.BEDROCK_CHAT_MODEL_ID })).toThrow('Invalid IDENTITY_SERVICE_URL');
   });
 });
+
+describe('verify configuration', () => {
+  const explore = {
+    EXPLORE_ENABLED: 'true', BEDROCK_REGION: 'us-east-2',
+    IDENTITY_SERVICE_URL: 'http://identity:8080', POST_SERVICE_URL: 'http://post:3000',
+    BEDROCK_CHAT_MODEL_ID: 'arn:aws:bedrock:us-east-2:123456789012:application-inference-profile/abc123',
+  };
+  const key = 'tvly-test-key-123456';
+  it('stays off by default', () => {
+    expect(loadConfig(explore).verify).toBeUndefined();
+  });
+  it('loads the Tavily key and the default daily search budget', () => {
+    expect(loadConfig({ ...explore, VERIFY_ENABLED: 'true', TAVILY_API_KEY: key }).verify).toEqual({ tavilyApiKey: key, dailySearches: 200 });
+    expect(loadConfig({ ...explore, VERIFY_ENABLED: 'true', TAVILY_API_KEY: key, VERIFY_DAILY_SEARCHES: '50' }).verify?.dailySearches).toBe(50);
+  });
+  it('requires Explore, a valid key and a sane budget, without leaking the key', () => {
+    expect(() => loadConfig({ VERIFY_ENABLED: 'true', TAVILY_API_KEY: key })).toThrow('requires EXPLORE_ENABLED');
+    expect(() => loadConfig({ VERIFY_ENABLED: 'yes' })).toThrow('VERIFY_ENABLED must be true or false');
+    expect(() => loadConfig({ ...explore, VERIFY_ENABLED: 'yes' })).toThrow('VERIFY_ENABLED');
+    expect(() => loadConfig({ ...explore, VERIFY_ENABLED: 'true' })).toThrow('TAVILY_API_KEY');
+    const error = (() => { try { loadConfig({ ...explore, VERIFY_ENABLED: 'true', TAVILY_API_KEY: 'sk-secret-value' }); } catch (e) { return String(e); } })();
+    expect(error).not.toContain('sk-secret-value');
+    for (const value of ['-1', '1.5', 'mucho', '999999']) {
+      expect(() => loadConfig({ ...explore, VERIFY_ENABLED: 'true', TAVILY_API_KEY: key, VERIFY_DAILY_SEARCHES: value })).toThrow('VERIFY_DAILY_SEARCHES');
+    }
+  });
+});
