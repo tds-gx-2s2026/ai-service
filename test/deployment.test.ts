@@ -126,3 +126,30 @@ describe('Verificar deployment wiring', () => {
     expect(script).toMatch(/rechazos: events\.slice\(evFrom\)\.filter\(\(e\) => e\.event === 'validation'\)/);
   });
 });
+
+describe('Verificar evals live run', () => {
+  const workflow = parse(readFileSync('.github/workflows/verify-evals-live.yml', 'utf8'));
+  const job = workflow.jobs.evals;
+  const steps = job.steps as { name?: string; run?: string; uses?: string; if?: string }[];
+  const runs = steps.map((s) => s.run ?? '').join('\n');
+  it('runs only by hand, from main, with a long timeout and without deploying', () => {
+    expect(Object.keys(workflow.on)).toEqual(['workflow_dispatch']);
+    expect(job.if).toContain("github.ref == 'refs/heads/main'");
+    expect(job['timeout-minutes']).toBe(120);
+    expect(workflow.permissions).toEqual({ 'id-token': 'write', contents: 'read' });
+    expect(runs).not.toMatch(/kubectl apply|docker build|docker push|rollout/);
+  });
+  it('runs the eval three times inside the pod and scores on the runner', () => {
+    expect(runs.match(/kubectl exec deployment\/ai-service/g)?.length).toBe(1);
+    expect(runs).toContain('for run in 1 2 3');
+    expect(runs).toContain('RUN_VERIFY_EVALS=true node evals/verify/run-live.mjs');
+    expect(runs).toContain('node evals/verify/run.mjs');
+    const upload = steps.find((s) => s.uses?.startsWith('actions/upload-artifact'))!;
+    expect(upload.if).toBe('always()');
+  });
+  it('ships the eval files in the image without running them at build time', () => {
+    const docker = readFileSync('Dockerfile', 'utf8');
+    expect(docker).toContain('COPY --chown=node:node evals/verify ./evals/verify');
+    expect(docker).not.toMatch(/RUN.*evals/);
+  });
+});
