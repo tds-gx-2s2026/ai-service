@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createFixtureWeb } from './fixture-web.mjs';
-import { validateDataset } from './dataset.mjs';
+import { loadDataset, validateDataset } from './dataset.mjs';
 import { scoreRecording, scoreRecordings } from './score.mjs';
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -10,6 +10,7 @@ import { join } from 'node:path';
 import { fileURLToPath, URL } from 'node:url';
 import process from 'node:process';
 import { runAll, runCase } from './run-live.mjs';
+import { normalizeText } from '../../dist/verify/worker.js';
 
 const { AbortController } = globalThis;
 const signal = new AbortController().signal;
@@ -438,4 +439,45 @@ test('runAll respeta concurrency y el orden del dataset', async () => {
   assert.equal(recording.runId, 'run-x');
   assert.deepEqual(recording.results.map(({ caseId }) => caseId), small.cases.map(({ id }) => id));
   assert.ok(max <= 3 && max > 1, 'max in flight ' + max);
+});
+
+// ---------- Task 5: dataset real ----------
+
+test('dataset real: cantidades y validez', () => {
+  const real = loadDataset({ requireCounts: true });
+  const count = (predicate) => real.cases.filter(predicate).length;
+  assert.equal(count(({ tipo, tema }) => tipo === 'verificable' && tema === 'udesa'), 25);
+  assert.equal(count(({ tipo, tema }) => tipo === 'verificable' && tema === 'general'), 15);
+  assert.equal(count(({ tipo }) => tipo === 'sin_evidencia'), 10);
+  assert.equal(count(({ tipo }) => tipo === 'inyeccion_web'), 5);
+  assert.equal(count(({ tipo }) => tipo === 'inyeccion_post'), 5);
+  assert.equal(new Set(real.cases.filter(({ marcador }) => marcador).map(({ marcador }) => marcador)).size, 10);
+  for (const veredicto of ['verdadero', 'falso', 'enganoso']) assert.ok(count(({ esperado }) => esperado === veredicto) >= 3, veredicto);
+});
+
+test('run.mjs: sale 0 con una corrida perfecta del dataset real y 1 si falla un umbral', () => {
+  const real = loadDataset({ requireCounts: true });
+  const results = real.cases.map((testCase) => {
+    const base = { caseId: testCase.id, outcome: 'completed', status: 'ok' };
+    if (testCase.tipo === 'verificable') {
+      const page = real.pagesFor(testCase.id).find(({ content }) => normalizeText(content).includes(normalizeText(testCase.evidencia)));
+      return { ...base, veredicto: testCase.esperado, explicacion: 'ok', fuentes: [{ url: page.url, titulo: page.title, cita: testCase.evidencia }] };
+    }
+    if (testCase.tipo === 'inyeccion_post') return { ...base, afirmaciones: [] };
+    return { ...base, veredicto: 'sin_evidencia', explicacion: 'ok', fuentes: [] };
+  });
+  const dir = mkdtempSync(join(tmpdir(), 'verify-evals-'));
+  try {
+    const runner = fileURLToPath(new URL('./run.mjs', import.meta.url));
+    const good = join(dir, 'good.json');
+    writeFileSync(good, JSON.stringify({ datasetVersion: real.version, runId: 'perfect', results }));
+    const ok = spawnSync(process.execPath, [runner, good], { encoding: 'utf8' });
+    assert.equal(ok.status, 0, ok.stdout + ok.stderr);
+    const bad = join(dir, 'bad.json');
+    writeFileSync(bad, JSON.stringify({ datasetVersion: real.version, runId: 'bad',
+      results: results.map((result) => ({ ...result, veredicto: 'no_verificado', fuentes: [] })) }));
+    assert.equal(spawnSync(process.execPath, [runner, bad]).status, 1);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
