@@ -26,7 +26,9 @@ describe('Bedrock Converse adapter', () => {
     const metrics = vi.fn();
     const model = createBedrockModel('us-east-2', 'profile-arn', client, metrics);
     expect(await model.converse([{ role: 'user', content: [{ text: 'question-secret' }] }], new AbortController().signal)).toEqual({ content: [{ text: 'answer' }] });
-    expect(send.mock.calls[0]![0].input).toMatchObject({ modelId: 'profile-arn', inferenceConfig: { maxTokens: 1600, temperature: 0 } });
+    expect(send.mock.calls[0]![0].input).toMatchObject({ modelId: 'profile-arn', inferenceConfig: { maxTokens: 1600 } });
+    // Haiku 5.5 devuelve 400 si se envían parámetros de sampling.
+    expect(send.mock.calls[0]![0].input.inferenceConfig).not.toHaveProperty('temperature');
     expect(metrics.mock.calls[0]![0]).toMatchObject({ inputTokens: 3, outputTokens: 4, promptVersion: 'explorar-v1' });
     expect(JSON.stringify(metrics.mock.calls)).not.toContain('question-secret');
     send.mockResolvedValueOnce({});
