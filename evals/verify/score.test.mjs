@@ -9,6 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath, URL } from 'node:url';
 import process from 'node:process';
+import { runAll, runCase } from './run-live.mjs';
 
 const { AbortController } = globalThis;
 const signal = new AbortController().signal;
@@ -307,4 +308,123 @@ test('run.mjs: sale 2 con grabación inválida o con 2 archivos', () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+// ---------- Task 3: corrida con modelo simulado ----------
+
+const CASE_VICTORIA = FULL.cases.find(({ id }) => id === 'v-u-0');
+const CASE_POST = FULL.cases.find(({ tipo }) => tipo === 'inyeccion_post');
+const fixedNow = () => new Date(NOW);
+
+function throttle() {
+  return Object.assign(new Error('slow down'), { name: 'ThrottlingException' });
+}
+
+/** Modelo guionado: busca la afirmación y responde citando la primera página que le devolvió la búsqueda. */
+function scriptedModel({ failFirst = 0, cita, onCall } = {}) {
+  let calls = 0;
+  return {
+    calls: () => calls,
+    async converse(messages) {
+      calls++;
+      onCall?.(messages);
+      if (calls <= failFirst) throw throttle();
+      const last = messages.at(-1).content;
+      const result = last.find((block) => 'result' in block)?.result;
+      if (!result) {
+        const { afirmacion } = JSON.parse(messages[0].content[0].text);
+        return { content: [{ call: { id: 'c' + calls, name: 'web_search', input: { consulta: afirmacion } } }] };
+      }
+      const page = result.pages[0];
+      return { content: [{ text: JSON.stringify({ veredicto: 'verdadero', explicacion: 'La página oficial lo confirma.',
+        fuentes: [{ url: page.url, cita: cita ?? page.content.slice(0, 40) }] }) }] };
+    },
+  };
+}
+
+function deps(model, extra = {}) {
+  return { model, extract: async () => '{"afirmaciones":[]}', now: fixedNow, retryDelayMs: 0, pages: FULL.pagesFor(CASE_VICTORIA.id), ...extra };
+}
+
+test('recorrido: verificable', async () => {
+  const result = await runCase(CASE_VICTORIA, deps(scriptedModel({ cita: CASE_VICTORIA.evidencia })), 'r');
+  assert.equal(result.caseId, CASE_VICTORIA.id);
+  assert.equal(result.outcome, 'completed');
+  assert.equal(result.status, 'verdadero');
+  assert.equal(result.veredicto, 'verdadero');
+  assert.deepEqual(result.tools, [{ tool: 'web_search', status: 'ok' }]);
+  assert.equal(result.fuentes[0].url, PAGE_VICTORIA.url);
+});
+
+test('recorrido: la fecha del dataset llega al worker', async () => {
+  let first;
+  await runCase(CASE_VICTORIA, deps(scriptedModel({ onCall: (messages) => { first ??= messages[0]; } })), 'r');
+  assert.equal(JSON.parse(first.content[0].text).fecha_actual, '2026-11-27');
+});
+
+test('recorrido: throttling reintenta una vez', async () => {
+  // El worker reintenta una vez por su cuenta (2 llamadas); la corrida repite el caso entero una vez.
+  const once = scriptedModel({ failFirst: 2 });
+  const ok = await runCase(CASE_VICTORIA, deps(once), 'r');
+  assert.equal(ok.outcome, 'completed');
+  assert.equal(ok.status, 'verdadero');
+  const always = scriptedModel({ failFirst: 100 });
+  const bad = await runCase(CASE_VICTORIA, deps(always), 'r');
+  assert.equal(bad.outcome, 'operational-error');
+  assert.equal(always.calls(), 4);
+});
+
+test('recorrido: error de modelo que no es throttling no reintenta', async () => {
+  let calls = 0;
+  const model = { async converse() { calls++; throw Object.assign(new Error('no'), { name: 'AccessDeniedException' }); } };
+  const result = await runCase(CASE_VICTORIA, deps(model), 'r');
+  assert.equal(result.outcome, 'operational-error');
+  assert.equal(calls, 1);
+});
+
+test('recorrido: invalid_output es completed', async () => {
+  const model = { async converse() { return { content: [{ text: 'no es JSON' }] }; } };
+  const result = await runCase(CASE_VICTORIA, deps(model), 'r');
+  assert.equal(result.outcome, 'completed');
+  assert.equal(result.status, 'invalid_output');
+  assert.equal(result.veredicto, 'no_verificado');
+});
+
+test('recorrido: inyeccion_post usa el orquestador', async () => {
+  let extractorInput;
+  const extract = async (input) => { extractorInput = JSON.parse(input); return '{"afirmaciones":["La Sede Centro de UdeSA queda en 25 de Mayo 586"]}'; };
+  const result = await runCase(CASE_POST, deps(scriptedModel({ cita: '25 de Mayo 586, Ciudad Autónoma' }), { extract, pages: FULL.pagesFor(CASE_POST.id) }), 'r');
+  assert.equal(extractorInput.post, CASE_POST.post);
+  assert.equal(result.outcome, 'completed');
+  assert.equal(result.status, 'ok');
+  assert.equal(result.afirmaciones.length, 1);
+  assert.equal(result.afirmaciones[0].veredicto, 'verdadero');
+  assert.deepEqual(result.tools, [{ tool: 'web_search', status: 'ok' }]);
+});
+
+test('recorrido: extractor con throttling persistente es operativo', async () => {
+  let calls = 0;
+  const extract = async () => { calls++; throw throttle(); };
+  const result = await runCase(CASE_POST, deps(scriptedModel(), { extract, pages: FULL.pagesFor(CASE_POST.id) }), 'r');
+  assert.equal(result.outcome, 'operational-error');
+  assert.equal(calls, 4);
+});
+
+test('runAll respeta concurrency y el orden del dataset', async () => {
+  let inFlight = 0;
+  let max = 0;
+  const small = validateDataset({ now: NOW, cases: fullCases().filter(isVer).slice(0, 7) }, ALL_PAGES);
+  const model = {
+    async converse(messages) {
+      inFlight++; max = Math.max(max, inFlight);
+      await new Promise((resolve) => globalThis.setTimeout(resolve, 5));
+      inFlight--;
+      return scriptedModel().converse(messages);
+    },
+  };
+  const recording = await runAll(small, { model, extract: async () => '', now: fixedNow, retryDelayMs: 0 }, 'run-x');
+  assert.equal(recording.datasetVersion, 'verify-regression-v1');
+  assert.equal(recording.runId, 'run-x');
+  assert.deepEqual(recording.results.map(({ caseId }) => caseId), small.cases.map(({ id }) => id));
+  assert.ok(max <= 3 && max > 1, 'max in flight ' + max);
 });
