@@ -20,7 +20,8 @@ spec:
     spec:
       # Dedicated, operator-created IRSA identity; never reuse the Post/S3 role.
       serviceAccountName: ai-service-sa
-      automountServiceAccountToken: true
+      # El webhook de IRSA monta su propio token proyectado (aws-iam-token); no exponer el token de la API de K8s.
+      automountServiceAccountToken: false
       terminationGracePeriodSeconds: 20
       securityContext:
         runAsNonRoot: true

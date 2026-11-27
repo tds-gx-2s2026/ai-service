@@ -16,7 +16,7 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
   const enabled = env.EXPLORE_ENABLED ?? 'false';
   if (!['true', 'false'].includes(enabled)) throw new Error('EXPLORE_ENABLED must be true or false');
   if (enabled === 'false') return { port: Number(value), version };
-  const region = env.BEDROCK_REGION ?? '';
+  const region = env.BEDROCK_REGION || env.AWS_REGION || '';
   const modelId = env.BEDROCK_CHAT_MODEL_ID ?? '';
   if (!/^[a-z]{2}(?:-[a-z]+)+-\d$/.test(region) ||
       !/^arn:aws(?:-us-gov|-cn)?:bedrock:[a-z0-9-]+:\d{12}:application-inference-profile\/[a-zA-Z0-9]+$/.test(modelId)) {

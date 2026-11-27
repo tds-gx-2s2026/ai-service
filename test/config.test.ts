@@ -15,3 +15,24 @@ describe('startup configuration', () => {
 });
 
 it('uses local version if the optional pod label is empty', () => { expect(loadConfig({ APP_VERSION: '' }).version).toBe('local'); });
+
+describe('BEDROCK_REGION and AWS_REGION fallback', () => {
+  const base = {
+    EXPLORE_ENABLED: 'true',
+    IDENTITY_SERVICE_URL: 'http://identity:8080',
+    POST_SERVICE_URL: 'http://post:3000',
+    BEDROCK_CHAT_MODEL_ID: 'arn:aws:bedrock:us-east-2:123456789012:application-inference-profile/abc123',
+  };
+  it('prefers BEDROCK_REGION when both BEDROCK_REGION and AWS_REGION are set', () => {
+    expect(loadConfig({ ...base, BEDROCK_REGION: 'us-east-2', AWS_REGION: 'us-east-1' }).explore?.region).toBe('us-east-2');
+  });
+  it('falls back to AWS_REGION when BEDROCK_REGION is missing or empty', () => {
+    expect(loadConfig({ ...base, AWS_REGION: 'us-east-2' }).explore?.region).toBe('us-east-2');
+    expect(loadConfig({ ...base, BEDROCK_REGION: '', AWS_REGION: 'us-east-2' }).explore?.region).toBe('us-east-2');
+  });
+  it('rejects missing region, mismatched profile region, and missing service URLs', () => {
+    expect(() => loadConfig(base)).toThrow('Explore requires');
+    expect(() => loadConfig({ ...base, AWS_REGION: 'us-east-1' })).toThrow('Bedrock profile region');
+    expect(() => loadConfig({ EXPLORE_ENABLED: 'true', AWS_REGION: 'us-east-2', BEDROCK_CHAT_MODEL_ID: base.BEDROCK_CHAT_MODEL_ID })).toThrow('Invalid IDENTITY_SERVICE_URL');
+  });
+});
