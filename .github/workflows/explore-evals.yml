@@ -19,6 +19,7 @@ permissions:
 jobs:
   scorer:
     runs-on: [self-hosted, tds]
+    timeout-minutes: 30
     strategy:
       matrix:
         node-version: ['20.19', '24']
