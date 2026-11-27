@@ -29,7 +29,8 @@ jobs:
       vars.AI_DEPLOY_ENABLED == 'true' &&
       ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
       (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'))
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, tds]
+    timeout-minutes: 45
     env:
       NAMESPACE: tds-group-2
       AWS_REGION: ${{ secrets.AWS_REGION }}
@@ -92,7 +93,7 @@ jobs:
           elif [ "$IS_ROLLBACK" = true ]; then
             echo '::error::Rollback image does not exist'; exit 1
           else
-            docker build --target runtime -t "$IMAGE:$IMAGE_TAG" .
+            docker build --platform linux/amd64 --target runtime -t "$IMAGE:$IMAGE_TAG" .
             docker push "$IMAGE:$IMAGE_TAG"
           fi
       - uses: azure/setup-kubectl@v4
