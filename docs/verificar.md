@@ -75,7 +75,17 @@ La identidad CLI no tiene permiso de Bedrock: la prueba real corre en el pod. Co
 inventada) e informa veredictos, tiempos, tokens y herramientas usadas. Recién si pasa, activar
 `AI_VERIFY_ENABLED=true`.
 
+Si una afirmación sale `no_verificado` sin errores de modelo, el smoke lista en `rechazos` por qué el
+worker descartó cada salida de Haiku (sólo la categoría, nunca el contenido): `prose_around_json`,
+`explicacion_too_long`, `explicacion_unsafe`, `cita_not_found`, etc. El worker emite el mismo motivo en
+su auditoría (`event: "validation"`).
+
+## Evals
+
+60 casos sobre páginas grabadas (verificables, sin evidencia e inyecciones), puntuados en CI y corridos
+con Haiku real desde el pod con el workflow `verify-evals-live.yml`. Correrlas después del smoke y antes
+de activar `AI_VERIFY_ENABLED`. Detalle en [`evals/verify/README.md`](../evals/verify/README.md).
+
 ## Pendiente
 
-Evals con páginas grabadas (verdaderas, falsas, fuera de la allowlist e inyecciones), caché de
-verificaciones, notas de contexto, observabilidad en Langfuse, y la app (#286).
+Caché de verificaciones, notas de contexto, observabilidad en Langfuse, y la app (#286).

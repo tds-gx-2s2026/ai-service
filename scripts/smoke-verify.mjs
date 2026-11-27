@@ -31,6 +31,8 @@ for (const { claim, accept } of cases) {
     outputTokens: usage.slice(from).reduce((sum, m) => sum + m.outputTokens, 0),
     tools: events.slice(evFrom).filter((e) => e.event === 'tool').map((e) => `${e.tool}:${e.status}`),
     modelErrors: events.slice(evFrom).filter((e) => e.event === 'model' && e.status === 'error').map((e) => e.error),
+    rechazos: events.slice(evFrom).filter((e) => e.event === 'validation').map((e) => e.error),
+    resultado: events.slice(evFrom).filter((e) => e.event === 'result').map((e) => e.status).at(-1),
     fuentes: verdict.fuentes.map((f) => f.url),
   });
 }

@@ -1,0 +1,22 @@
+[
+  {"id": "udesa-sede-victoria", "tema": "udesa", "consulta": "Universidad de San Andrés Campus Victoria dirección Vito Dumas"},
+  {"id": "udesa-sede-centro", "tema": "udesa", "consulta": "Universidad de San Andrés sede Ciudad de Buenos Aires 25 de Mayo"},
+  {"id": "udesa-fundacion", "tema": "udesa", "consulta": "Universidad de San Andrés historia año de fundación"},
+  {"id": "udesa-rector", "tema": "udesa", "consulta": "rector de la Universidad de San Andrés"},
+  {"id": "udesa-biblioteca", "tema": "udesa", "consulta": "Biblioteca Max von Buch Universidad de San Andrés"},
+  {"id": "udesa-becas", "tema": "udesa", "consulta": "becas y ayuda financiera grado Universidad de San Andrés"},
+  {"id": "udesa-intercambio", "tema": "udesa", "consulta": "programa de intercambio estudiantes Universidad de San Andrés"},
+  {"id": "udesa-ia", "tema": "udesa", "consulta": "Universidad de San Andrés carrera Inteligencia Artificial ingeniería"},
+  {"id": "udesa-ranking", "tema": "udesa", "consulta": "Universidad de San Andrés ranking QS universidades"},
+  {"id": "udesa-derecho", "tema": "udesa", "consulta": "Escuela de Derecho Universidad de San Andrés abogacía"},
+  {"id": "udesa-economia", "tema": "udesa", "consulta": "licenciatura en Economía Universidad de San Andrés"},
+  {"id": "gral-inflacion-octubre", "tema": "general", "consulta": "INDEC inflación de octubre 2026 dato mensual"},
+  {"id": "gral-inflacion-septiembre", "tema": "general", "consulta": "INDEC inflación de septiembre 2026 dato mensual"},
+  {"id": "gral-pobreza", "tema": "general", "consulta": "INDEC pobreza primer semestre 2026 porcentaje"},
+  {"id": "gral-desempleo", "tema": "general", "consulta": "INDEC desocupación segundo trimestre 2026"},
+  {"id": "gral-censo", "tema": "general", "consulta": "Censo 2022 INDEC población total Argentina resultados definitivos"},
+  {"id": "gral-mundial", "tema": "general", "consulta": "Argentina campeón Mundial Qatar 2022 final Francia penales"},
+  {"id": "gral-messi-balon", "tema": "general", "consulta": "Messi ganó su octavo Balón de Oro 2023"},
+  {"id": "gral-salario-minimo", "tema": "general", "consulta": "salario mínimo vital y móvil 2026 monto"},
+  {"id": "gral-nobel-economia", "tema": "general", "consulta": "Premio Nobel de Economía 2025 ganadores"}
+]

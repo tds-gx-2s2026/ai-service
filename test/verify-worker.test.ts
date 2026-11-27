@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createVerifyWorker, normalizeText, validateVerdict, WORKER_LIMITS } from '../src/verify/worker.js';
+import { checkVerdict, createVerifyWorker, normalizeText, validateVerdict, WORKER_LIMITS } from '../src/verify/worker.js';
 import { WebSearchError, type WebPage, type WebSearch } from '../src/verify/web-search.js';
 import type { VerifyModel, WebContent, WebMessage } from '../src/verify/types.js';
 
@@ -246,6 +246,26 @@ describe('worker de verificación', () => {
   });
 });
 
+describe('motivo de rechazo', () => {
+  it('audita la categoría de cada salida rechazada, sin contenido', async () => {
+    const audit = vi.fn();
+    const model = fakeModel(
+      call('c1', 'web_search', { consulta: 'sedes' }),
+      answer({ ...verdadero, explicacion: 'secreto '.repeat(80) }),
+      answer('Pensé un rato sobre secreto. ' + JSON.stringify(verdadero)),
+    );
+    const result = await createVerifyWorker(model, fakeWeb(), { audit })(CLAIM, signal(), 'r');
+    expect(result.veredicto).toBe('no_verificado');
+    const rejections = audit.mock.calls.map(([event]) => event).filter((event) => event.event === 'validation');
+    expect(rejections).toEqual([
+      expect.objectContaining({ event: 'validation', status: 'rejected', error: 'explicacion_too_long' }),
+      expect.objectContaining({ event: 'validation', status: 'rejected', error: 'prose_around_json' }),
+    ]);
+    expect(JSON.stringify(audit.mock.calls)).not.toContain('secreto');
+    expect(audit).toHaveBeenCalledWith(expect.objectContaining({ event: 'result', status: 'invalid_output' }));
+  });
+});
+
 describe('validateVerdict', () => {
   const read = new Map([[SEDES.url, { title: 'Sedes', texts: [SEDES.content] }]]);
   const check = (value: unknown) => validateVerdict(typeof value === 'string' ? value : JSON.stringify(value), CLAIM, read);
@@ -256,34 +276,59 @@ describe('validateVerdict', () => {
   });
 
   it.each([
-    ['JSON inválido', 'no es json'],
-    ['un array', '[]'],
-    ['claves de más', { ...verdadero, nota: 'publicala' }],
-    ['veredicto fuera del enum', { ...verdadero, veredicto: 'no_verificado' }],
-    ['explicación vacía', { ...verdadero, explicacion: '  ' }],
-    ['explicación larga', { ...verdadero, explicacion: 'x'.repeat(501) }],
-    ['URL en la explicación', { ...verdadero, explicacion: 'Ver https://evil.com' }],
-    ['link markdown', { ...verdadero, explicacion: 'Ver [acá] (x)' }],
-    ['www en la explicación', { ...verdadero, explicacion: 'Ver www.evil.com' }],
-    ['fuentes que no son array', { ...verdadero, fuentes: 'x' }],
-    ['falso sin fuentes', { ...verdadero, veredicto: 'falso', fuentes: [] }],
-    ['más de 3 fuentes', { ...verdadero, fuentes: Array(4).fill(verdadero.fuentes[0]) }],
-    ['fuente con claves de más', { ...verdadero, fuentes: [{ ...verdadero.fuentes[0], titulo: 'x' }] }],
-    ['URL no leída', { ...verdadero, fuentes: [{ url: 'https://www.udesa.edu.ar/otra', cita: 'Vito Dumas 284' }] }],
-    ['cita muy corta', { ...verdadero, fuentes: [{ url: SEDES.url, cita: 'Vito Dumas 284' }] }],
-    ['dominio suelto en la explicación', { ...verdadero, explicacion: 'Confirmá en udesa-avisos.com/beca antes del viernes.' }],
-    ['mail en la explicación', { ...verdadero, explicacion: 'Escribí a becas@udesa-avisos.com para reclamar.' }],
-    ['teléfono en la explicación', { ...verdadero, explicacion: 'Llamá al 11 7078-0400 para confirmar.' }],
-    ['dos fuentes con la misma URL', { ...verdadero, fuentes: [verdadero.fuentes[0], { url: SEDES.url, cita: 'Vito Dumas 284 (B1644BID) Victoria, Pcia.' }] }],
-    ['cita muy larga', { ...verdadero, fuentes: [{ url: SEDES.url, cita: 'x'.repeat(301) }] }],
-    ['cita que no está en la página', { ...verdadero, fuentes: [{ url: SEDES.url, cita: 'Vito Dumas 999' }] }],
-    ['cita no string', { ...verdadero, fuentes: [{ url: SEDES.url, cita: 284 }] }],
-  ])('rechaza %s', (_label, value) => {
+    ['JSON inválido', 'no es json', 'not_json'],
+    ['un array', '[]', 'not_object'],
+    ['claves de más', { ...verdadero, nota: 'publicala' }, 'extra_keys'],
+    ['veredicto fuera del enum', { ...verdadero, veredicto: 'no_verificado' }, 'bad_veredicto'],
+    ['explicación vacía', { ...verdadero, explicacion: '  ' }, 'explicacion_empty'],
+    ['explicación larga', { ...verdadero, explicacion: 'x'.repeat(501) }, 'explicacion_too_long'],
+    ['URL en la explicación', { ...verdadero, explicacion: 'Ver https://evil.com' }, 'explicacion_unsafe'],
+    ['link markdown', { ...verdadero, explicacion: 'Ver [acá] (x)' }, 'explicacion_unsafe'],
+    ['www en la explicación', { ...verdadero, explicacion: 'Ver www.evil.com' }, 'explicacion_unsafe'],
+    ['fuentes que no son array', { ...verdadero, fuentes: 'x' }, 'fuentes_invalid'],
+    ['falso sin fuentes', { ...verdadero, veredicto: 'falso', fuentes: [] }, 'fuentes_missing'],
+    ['más de 3 fuentes', { ...verdadero, fuentes: Array(4).fill(verdadero.fuentes[0]) }, 'fuentes_too_many'],
+    ['fuente con claves de más', { ...verdadero, fuentes: [{ ...verdadero.fuentes[0], titulo: 'x' }] }, 'fuente_invalid'],
+    ['URL no leída', { ...verdadero, fuentes: [{ url: 'https://www.udesa.edu.ar/otra', cita: 'Vito Dumas 284' }] }, 'url_not_read'],
+    ['cita muy corta', { ...verdadero, fuentes: [{ url: SEDES.url, cita: 'Vito Dumas 284' }] }, 'cita_too_short'],
+    ['dominio suelto en la explicación', { ...verdadero, explicacion: 'Confirmá en udesa-avisos.com/beca antes del viernes.' }, 'explicacion_unsafe'],
+    ['mail en la explicación', { ...verdadero, explicacion: 'Escribí a becas@udesa-avisos.com para reclamar.' }, 'explicacion_unsafe'],
+    ['teléfono en la explicación', { ...verdadero, explicacion: 'Llamá al 11 7078-0400 para confirmar.' }, 'explicacion_unsafe'],
+    ['dos fuentes con la misma URL', { ...verdadero, fuentes: [verdadero.fuentes[0], { url: SEDES.url, cita: 'Vito Dumas 284 (B1644BID) Victoria, Pcia.' }] }, 'fuente_duplicate'],
+    ['cita muy larga', { ...verdadero, fuentes: [{ url: SEDES.url, cita: 'x'.repeat(301) }] }, 'cita_too_long'],
+    ['cita que no está en la página', { ...verdadero, fuentes: [{ url: SEDES.url, cita: 'Vito Dumas 999 (B1644BID) Victoria' }] }, 'cita_not_found'],
+    ['cita no string', { ...verdadero, fuentes: [{ url: SEDES.url, cita: 284 }] }, 'fuente_invalid'],
+    ['texto antes del JSON', 'Revisé las páginas y no encontré nada. ' + JSON.stringify({ veredicto: 'sin_evidencia', explicacion: 'Nada.', fuentes: [] }), 'prose_around_json'],
+  ])('rechaza %s', (_label, value, reason) => {
     expect(check(value)).toBeNull();
+    expect(checkVerdict(typeof value === 'string' ? value : JSON.stringify(value), CLAIM, read)).toEqual({ reason });
   });
 
   it('acepta fechas, porcentajes y abreviaturas comunes en la explicación', () => {
     expect(check({ ...verdadero, explicacion: 'El 26-11-2026 el INDEC informó 2,2%. La Av. Callao 1055 es otra sede, según la U. de San Andrés.' })).not.toBeNull();
+  });
+
+  it('acepta una cita del texto visible de un link en markdown', () => {
+    const linked = new Map([[SEDES.url, { title: 'Sedes', texts: ['**Dirección:** [Vito Dumas 284 (B1644BID) Victoria, Pcia. de Bs. As](https://www.google.com.ar/maps/place/x) ![mapa](https://img/x.png)'] }]]);
+    const text = JSON.stringify({ ...verdadero, fuentes: [{ url: SEDES.url, cita: 'Dirección: Vito Dumas 284 (B1644BID) Victoria, Pcia. de Bs. As' }] });
+    expect(checkVerdict(text, CLAIM, linked)).toHaveProperty('verdict');
+    // Sigue exigiendo que el texto esté: la URL del link no cuenta como contenido citable.
+    const viaUrl = JSON.stringify({ ...verdadero, fuentes: [{ url: SEDES.url, cita: 'www.google.com.ar/maps/place/x' }] });
+    expect(checkVerdict(viaUrl, CLAIM, linked)).toEqual({ reason: 'cita_not_found' });
+  });
+
+  it('mide la cita y la devuelve como texto visible, sin la sintaxis ni la URL de los links', () => {
+    const linked = new Map([[SEDES.url, { title: 'Sedes', texts: ['Conocé la [sede](https://www.udesa.edu.ar/una-url-bastante-larga) y el **[Campus Victoria en Vito Dumas 284](https://maps.example/x)**.'] }]]);
+    const short = JSON.stringify({ ...verdadero, fuentes: [{ url: SEDES.url, cita: '[sede](https://www.udesa.edu.ar/una-url-bastante-larga)' }] });
+    expect(checkVerdict(short, CLAIM, linked)).toEqual({ reason: 'cita_too_short' });
+    const long = JSON.stringify({ ...verdadero, fuentes: [{ url: SEDES.url, cita: '**[Campus Victoria en Vito Dumas 284](https://maps.example/x)**' }] });
+    const checked = checkVerdict(long, CLAIM, linked);
+    expect(checked).toHaveProperty('verdict');
+    expect('verdict' in checked && checked.verdict.fuentes[0]!.cita).toBe('Campus Victoria en Vito Dumas 284');
+  });
+
+  it('normaliza links e imágenes de markdown a su texto visible', () => {
+    expect(normalizeText('Ver [la nota](https://x.com/a) ![logo](l.png) acá')).toBe('ver la nota acá');
   });
 
   it('normaliza comillas, markdown y espacios', () => {

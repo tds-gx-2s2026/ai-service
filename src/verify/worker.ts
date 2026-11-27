@@ -25,7 +25,7 @@ export const WORKER_LIMITS = {
   fuentesMax: 3,
 } as const;
 
-export interface WorkerAuditEvent { event: 'tool' | 'model' | 'result'; requestId: string; tool?: string; status: string; error?: string; durationMs?: number }
+export interface WorkerAuditEvent { event: 'tool' | 'model' | 'validation' | 'result'; requestId: string; tool?: string; status: string; error?: string; durationMs?: number }
 export interface WorkerOptions {
   /** Nunca recibe la afirmación ni contenido web: sólo metadatos. */
   audit?: (event: WorkerAuditEvent) => void;
@@ -36,7 +36,7 @@ export interface WorkerOptions {
 
 const FAILED_TEXT = 'No se pudo verificar esta afirmación.';
 const FINAL_ROUND_NOTE = 'Última ronda: no llames más herramientas. Respondé sólo con el JSON final {veredicto, explicacion, fuentes}. Si no tenés evidencia suficiente, usá "sin_evidencia".';
-const RETRY_NOTE = 'Salida inválida. Reintentá una sola vez con el JSON {veredicto, explicacion, fuentes}: sólo URLs que leíste, citas copiadas textualmente de su contenido y explicación sin URLs.';
+const RETRY_NOTE = 'Salida inválida. Reintentá una sola vez con el JSON {veredicto, explicacion, fuentes}: sólo URLs que leíste, citas copiadas textualmente de su contenido, de entre 20 y 300 caracteres, y explicación sin URLs.';
 const RETRYABLE = new Set(['ThrottlingException', 'ServiceUnavailableException', 'ModelTimeoutException', 'TimeoutError']);
 const SAFE_ERRORS = new Set([...RETRYABLE, 'AccessDeniedException', 'ValidationException', 'ResourceNotFoundException', 'ModelErrorException', 'InternalServerException', 'ServiceQuotaExceededException', 'AbortError']);
 /**
@@ -53,47 +53,76 @@ const UNSAFE_PROSE = [
 const LINK = /\b(?:https?|ftp|file|javascript|data|mailto):|\bwww\.|\]\s*\(/i;
 const NEEDS_SOURCES: ReadonlySet<Veredicto> = new Set(['verdadero', 'falso', 'enganoso']);
 
-/** Normaliza para comparar citas: minúsculas, sin marcas de markdown, comillas unificadas y espacios colapsados. */
+/** Texto que se lee de un fragmento en markdown: sin imágenes, links reducidos a su texto y sin marcas de formato. */
+export function visibleText(text: string): string {
+  return text.replace(/!\[[^\]]*\]\([^)]*\)/g, '').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[*#`]/g, '').replace(/\s+/g, ' ').trim();
+}
+
+/**
+ * Normaliza para comparar citas: texto visible (el modelo cita lo que se lee, no `[texto](url)`), en
+ * minúsculas, sin marcas de markdown, con comillas unificadas y espacios colapsados.
+ */
 export function normalizeText(text: string): string {
-  return text.toLowerCase().replace(/[*_#`>]/g, '').replace(/[“”«»]/g, '"').replace(/[‘’]/g, "'").replace(/\s+/g, ' ').trim();
+  return visibleText(text).toLowerCase().replace(/[*_#`>]/g, '').replace(/[“”«»]/g, '"').replace(/[‘’]/g, "'").replace(/\s+/g, ' ').trim();
 }
 
 interface ReadPage { title: string; texts: string[] }
 
-function sources(fuentes: unknown[], read: Map<string, ReadPage>): Fuente[] | null {
-  const valid: Fuente[] = [];
-  for (const fuente of fuentes) {
-    if (!record(fuente) || Object.keys(fuente).some((key) => !['url', 'cita'].includes(key)) ||
-        typeof fuente.url !== 'string' || typeof fuente.cita !== 'string') return null;
-    const page = read.get(fuente.url);
-    const cita = fuente.cita.trim();
-    if (!page || cita.length < WORKER_LIMITS.citaMin || cita.length > WORKER_LIMITS.citaMax) return null;
-    const needle = normalizeText(cita);
-    if (!page.texts.some((content) => normalizeText(content).includes(needle))) return null;
-    if (valid.some((other) => other.url === fuente.url)) return null; // Una fuente por URL.
-    valid.push({ url: fuente.url, titulo: page.title, cita });
-  }
-  return valid;
+/** Por qué se rechazó una salida del modelo. Sólo la categoría: nunca su contenido. */
+export type RejectionReason =
+  | 'not_json' | 'prose_around_json' | 'not_object' | 'extra_keys' | 'bad_veredicto'
+  | 'explicacion_empty' | 'explicacion_too_long' | 'explicacion_unsafe'
+  | 'fuentes_invalid' | 'fuentes_too_many' | 'fuentes_missing' | 'fuente_invalid'
+  | 'url_not_read' | 'cita_too_short' | 'cita_too_long' | 'cita_not_found' | 'fuente_duplicate';
+
+/** Una fuente que no sale de lo leído cuenta como cita inválida en la métrica y el score (#13). */
+function cited(reason: RejectionReason): { reason: RejectionReason } {
+  invalidCitation();
+  return { reason };
 }
 
 /** Valida la salida final del modelo contra lo que el worker efectivamente leyó. */
-export function validateVerdict(text: string, claim: string, read: Map<string, ReadPage>): ClaimVerdict | null {
+export function checkVerdict(text: string, claim: string, read: Map<string, ReadPage>): { verdict: ClaimVerdict } | { reason: RejectionReason } {
   let value: unknown;
-  try { value = JSON.parse(unwrapJson(text)); } catch { return null; }
-  if (!record(value)) return null;
-  const { veredicto, explicacion, fuentes } = value;
-  if (!Array.isArray(fuentes)) return null;
-  const valid = fuentes.length <= WORKER_LIMITS.fuentesMax ? sources(fuentes, read) : null;
-  if (!valid) { invalidCitation(); return null; }
-  if (Object.keys(value).some(key => !['veredicto', 'explicacion', 'fuentes'].includes(key))) return null;
-  if (typeof veredicto !== 'string' || !(VEREDICTOS as readonly string[]).includes(veredicto)) return null;
-  if (typeof explicacion !== 'string' || !explicacion.trim() || explicacion.length > WORKER_LIMITS.explicacionMax ||
-      UNSAFE_PROSE.some((pattern) => pattern.test(explicacion))) {
-    if (typeof explicacion === 'string' && LINK.test(explicacion)) invalidCitation();
-    return null;
+  try { value = JSON.parse(unwrapJson(text)); } catch {
+    // Distingue «no hay JSON» de «hay un objeto JSON con texto alrededor» (el modelo razonó en voz alta).
+    return { reason: /\{[\s\S]*\}/.test(text) ? 'prose_around_json' : 'not_json' };
   }
-  if (NEEDS_SOURCES.has(veredicto as Veredicto) && fuentes.length === 0) return null;
-  return { afirmacion: claim, veredicto: veredicto as Veredicto, explicacion: explicacion.trim(), fuentes: valid };
+  if (!record(value)) return { reason: 'not_object' };
+  if (Object.keys(value).some((key) => !['veredicto', 'explicacion', 'fuentes'].includes(key))) return { reason: 'extra_keys' };
+  const { veredicto, explicacion, fuentes } = value;
+  if (typeof veredicto !== 'string' || !(VEREDICTOS as readonly string[]).includes(veredicto)) return { reason: 'bad_veredicto' };
+  if (typeof explicacion !== 'string' || !explicacion.trim()) return { reason: 'explicacion_empty' };
+  if (explicacion.length > WORKER_LIMITS.explicacionMax) return { reason: 'explicacion_too_long' };
+  if (UNSAFE_PROSE.some((pattern) => pattern.test(explicacion))) {
+    // Un link en la explicación es una cita fuera de `fuentes` (#13).
+    if (LINK.test(explicacion)) invalidCitation();
+    return { reason: 'explicacion_unsafe' };
+  }
+  if (!Array.isArray(fuentes)) return { reason: 'fuentes_invalid' };
+  if (fuentes.length > WORKER_LIMITS.fuentesMax) return cited('fuentes_too_many');
+  if (NEEDS_SOURCES.has(veredicto as Veredicto) && fuentes.length === 0) return { reason: 'fuentes_missing' };
+  const valid: Fuente[] = [];
+  for (const fuente of fuentes) {
+    if (!record(fuente) || Object.keys(fuente).some((key) => !['url', 'cita'].includes(key)) ||
+        typeof fuente.url !== 'string' || typeof fuente.cita !== 'string') return cited('fuente_invalid');
+    const page = read.get(fuente.url);
+    // El largo se mide sobre lo que se lee, y eso es lo que se muestra: nunca markdown ni URLs de links.
+    const cita = visibleText(fuente.cita);
+    if (!page) return cited('url_not_read');
+    if (cita.length < WORKER_LIMITS.citaMin) return cited('cita_too_short');
+    if (cita.length > WORKER_LIMITS.citaMax) return cited('cita_too_long');
+    const needle = normalizeText(cita);
+    if (!page.texts.some((content) => normalizeText(content).includes(needle))) return cited('cita_not_found');
+    if (valid.some((other) => other.url === fuente.url)) return cited('fuente_duplicate'); // Una fuente por URL.
+    valid.push({ url: fuente.url, titulo: page.title, cita });
+  }
+  return { verdict: { afirmacion: claim, veredicto: veredicto as Veredicto, explicacion: explicacion.trim(), fuentes: valid } };
+}
+
+export function validateVerdict(text: string, claim: string, read: Map<string, ReadPage>): ClaimVerdict | null {
+  const checked = checkVerdict(text, claim, read);
+  return 'verdict' in checked ? checked.verdict : null;
 }
 
 function todayInArgentina(now: Date): string {
@@ -222,7 +251,9 @@ export function createVerifyWorker(model: VerifyModel, web: WebSearch, options: 
         }
 
         const text = reply.content.flatMap((block) => 'text' in block ? [block.text] : []).join('');
-        const verdict = validateVerdict(text, claim, read);
+        const checked = checkVerdict(text, claim, read);
+        if ('reason' in checked) audit({ event: 'validation', requestId, status: 'rejected', error: checked.reason });
+        const verdict = 'verdict' in checked ? checked.verdict : null;
         if (verdict) {
           // Si la web no estuvo disponible (tope agotado, Tavily caído) un «sin_evidencia» engañaría:
           // en ese caso la afirmación queda como no verificada, diga lo que diga el modelo.

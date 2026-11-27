@@ -1,0 +1,34 @@
+name: Verify eval fixtures
+
+on:
+  pull_request:
+    paths:
+      - 'evals/verify/**'
+      - 'src/verify/**'
+      - '.github/workflows/verify-evals.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'evals/verify/**'
+      - 'src/verify/**'
+      - '.github/workflows/verify-evals.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  scorer:
+    runs-on: [self-hosted, tds]
+    timeout-minutes: 30
+    strategy:
+      matrix:
+        node-version: ['20.19', '24']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node-version }}
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: node --test evals/verify/score.test.mjs
