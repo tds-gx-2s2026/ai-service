@@ -317,6 +317,16 @@ describe('validateVerdict', () => {
     expect(checkVerdict(viaUrl, CLAIM, linked)).toEqual({ reason: 'cita_not_found' });
   });
 
+  it('mide la cita y la devuelve como texto visible, sin la sintaxis ni la URL de los links', () => {
+    const linked = new Map([[SEDES.url, { title: 'Sedes', texts: ['Conocé la [sede](https://www.udesa.edu.ar/una-url-bastante-larga) y el **[Campus Victoria en Vito Dumas 284](https://maps.example/x)**.'] }]]);
+    const short = JSON.stringify({ ...verdadero, fuentes: [{ url: SEDES.url, cita: '[sede](https://www.udesa.edu.ar/una-url-bastante-larga)' }] });
+    expect(checkVerdict(short, CLAIM, linked)).toEqual({ reason: 'cita_too_short' });
+    const long = JSON.stringify({ ...verdadero, fuentes: [{ url: SEDES.url, cita: '**[Campus Victoria en Vito Dumas 284](https://maps.example/x)**' }] });
+    const checked = checkVerdict(long, CLAIM, linked);
+    expect(checked).toHaveProperty('verdict');
+    expect('verdict' in checked && checked.verdict.fuentes[0]!.cita).toBe('Campus Victoria en Vito Dumas 284');
+  });
+
   it('normaliza links e imágenes de markdown a su texto visible', () => {
     expect(normalizeText('Ver [la nota](https://x.com/a) ![logo](l.png) acá')).toBe('ver la nota acá');
   });

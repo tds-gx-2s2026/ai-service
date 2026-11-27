@@ -50,13 +50,17 @@ const UNSAFE_PROSE = [
 ];
 const NEEDS_SOURCES: ReadonlySet<Veredicto> = new Set(['verdadero', 'falso', 'enganoso']);
 
+/** Texto que se lee de un fragmento en markdown: sin imágenes, links reducidos a su texto y sin marcas de formato. */
+export function visibleText(text: string): string {
+  return text.replace(/!\[[^\]]*\]\([^)]*\)/g, '').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[*#`]/g, '').replace(/\s+/g, ' ').trim();
+}
+
 /**
- * Normaliza para comparar citas: sin imágenes, links de markdown reducidos a su texto visible (el modelo
- * cita lo que se lee, no `[texto](url)`), minúsculas, sin marcas de markdown, comillas unificadas y
- * espacios colapsados.
+ * Normaliza para comparar citas: texto visible (el modelo cita lo que se lee, no `[texto](url)`), en
+ * minúsculas, sin marcas de markdown, con comillas unificadas y espacios colapsados.
  */
 export function normalizeText(text: string): string {
-  return text.replace(/!\[[^\]]*\]\([^)]*\)/g, '').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').toLowerCase().replace(/[*_#`>]/g, '').replace(/[“”«»]/g, '"').replace(/[‘’]/g, "'").replace(/\s+/g, ' ').trim();
+  return visibleText(text).toLowerCase().replace(/[*_#`>]/g, '').replace(/[“”«»]/g, '"').replace(/[‘’]/g, "'").replace(/\s+/g, ' ').trim();
 }
 
 interface ReadPage { title: string; texts: string[] }
@@ -90,7 +94,8 @@ export function checkVerdict(text: string, claim: string, read: Map<string, Read
     if (!record(fuente) || Object.keys(fuente).some((key) => !['url', 'cita'].includes(key)) ||
         typeof fuente.url !== 'string' || typeof fuente.cita !== 'string') return { reason: 'fuente_invalid' };
     const page = read.get(fuente.url);
-    const cita = fuente.cita.trim();
+    // El largo se mide sobre lo que se lee, y eso es lo que se muestra: nunca markdown ni URLs de links.
+    const cita = visibleText(fuente.cita);
     if (!page) return { reason: 'url_not_read' };
     if (cita.length < WORKER_LIMITS.citaMin) return { reason: 'cita_too_short' };
     if (cita.length > WORKER_LIMITS.citaMax) return { reason: 'cita_too_long' };
