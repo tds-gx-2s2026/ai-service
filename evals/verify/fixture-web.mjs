@@ -6,6 +6,8 @@ import { isAllowedUrl } from '../../dist/verify/allowlist.js';
  */
 
 const MAX_RESULTS = 3;
+/** Como Tavily cuando no trae el texto completo: la búsqueda muestra un fragmento y web_fetch el resto. */
+const SNIPPET_CHARS = 500;
 const STOPWORDS = new Set(['de', 'la', 'el', 'los', 'las', 'y', 'en', 'que', 'del', 'a', 'un', 'una', 'por', 'con', 'para', 'es', 'se']);
 
 export function terms(text) {
@@ -30,7 +32,7 @@ export function createFixtureWeb(pages) {
         .filter(({ score }) => score > 0)
         .sort((a, b) => b.score - a.score || a.index - b.index)
         .slice(0, MAX_RESULTS)
-        .map(({ page }) => ({ ...page }));
+        .map(({ page }) => (page.complete ? { ...page } : { ...page, content: page.content.slice(0, SNIPPET_CHARS) }));
     },
     async extract(url) {
       const found = indexed.find(({ page }) => page.url === url);

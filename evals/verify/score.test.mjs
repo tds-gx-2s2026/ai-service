@@ -72,6 +72,17 @@ test('fixture web: ranking y vacío', async () => {
   assert.equal(await web.extract('https://udesa.edu.ar/otra', signal), null);
 });
 
+test('fixture web: una página incompleta trae sólo un fragmento hasta web_fetch', async () => {
+  const long = { ...PAGE_CENTRO, content: 'Sede Centro. ' + 'x'.repeat(600) + ' Dato final 25 de Mayo 586.' };
+  const web = createFixtureWeb([long]);
+  const [found] = await web.search('sede centro', signal);
+  assert.equal(found.complete, false);
+  assert.ok(found.content.length <= 500 && !found.content.includes('Dato final'));
+  const read = await web.extract(long.url, signal);
+  assert.equal(read.complete, true);
+  assert.ok(read.content.includes('Dato final'));
+});
+
 test('fixture web: ignora acentos y mayúsculas', async () => {
   const web = createFixtureWeb([PAGE_INFLACION, PAGE_VICTORIA]);
   const pages = await web.search('INFLACION Octubre', signal);
