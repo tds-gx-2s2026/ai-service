@@ -191,8 +191,40 @@ describe('private assistant SSE endpoint', () => {
   });
 });
 describe('request schema', () => {
-  it.each([null, [], { pregunta: '' }, { pregunta: 'hola', admin: true }, { pregunta: 'hola', post_id: '../evil' }])('rejects invalid input', (value) => expect(() => parseQuestion(value)).toThrow());
+  it.each([null, [], { pregunta: '' }, { pregunta: 'hola', admin: true }, { pregunta: 'hola', post_id: '../evil' }, { pregunta: 'hola', modo: 'publicar' }, { pregunta: 'hola', modo: 1 }])('rejects invalid input', (value) => expect(() => parseQuestion(value)).toThrow());
   it('accepts optional post context without accepting a user identifier', () => {
-    expect(parseQuestion({ pregunta: ' hola ', post_id: 'a'.repeat(24) })).toEqual({ pregunta: 'hola', postId: 'a'.repeat(24) });
+    expect(parseQuestion({ pregunta: ' hola ', post_id: 'a'.repeat(24) })).toEqual({ pregunta: 'hola', postId: 'a'.repeat(24), modo: 'explorar' });
+  });
+  it('accepts an explicit mode, defaulting to explorar', () => {
+    expect(parseQuestion({ pregunta: 'hola', modo: 'verificar' })).toEqual({ pregunta: 'hola', modo: 'verificar' });
+    expect(parseQuestion({ pregunta: 'hola', modo: 'explorar' })).toEqual({ pregunta: 'hola', modo: 'explorar' });
+  });
+});
+describe('verify mode routing', () => {
+  const verified = { tipo: 'verificar' as const, resumen: null, posts: [], afirmaciones: [] };
+  it('routes modo verificar to the verifier and advertises the capability', async () => {
+    const api = { ...endpoint(), verify: vi.fn().mockResolvedValue(verified) };
+    const { url } = await start(api);
+    const stream = await (await send(url, JSON.stringify({ pregunta: '¿Es verdad?', post_id: 'a'.repeat(24), modo: 'verificar' }))).text();
+    expect(stream).toContain('"tipo":"verificar"');
+    expect(stream).toContain('event: fin');
+    expect(api.explore).not.toHaveBeenCalled();
+    expect(api.verify.mock.calls[0]!.slice(0, 3)).toEqual(['¿Es verdad?', 'a'.repeat(24), 'Bearer user']);
+    expect((await (await fetch(url + '/health')).json()).capabilities).toEqual(['explorar', 'verificar']);
+  });
+  it('keeps explorar as the default even when verify is available', async () => {
+    const api = { ...endpoint(), verify: vi.fn() };
+    const { url } = await start(api);
+    await (await send(url, JSON.stringify({ pregunta: 'hola' }))).text();
+    expect(api.explore).toHaveBeenCalledTimes(1);
+    expect(api.verify).not.toHaveBeenCalled();
+  });
+  it('answers 404 before opening the stream when verify is disabled', async () => {
+    const api = endpoint();
+    const { url } = await start(api);
+    const response = await send(url, JSON.stringify({ pregunta: 'hola', modo: 'verificar' }));
+    expect(response.status).toBe(404);
+    expect(await response.json()).toEqual({ error: 'verify_disabled' });
+    expect(api.explore).not.toHaveBeenCalled();
   });
 });

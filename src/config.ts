@@ -2,6 +2,20 @@ export interface Config {
   port: number;
   version: string;
   explore?: { identityUrl: string; postUrl: string; region: string; modelId: string };
+  /** Modo Verificar (#285). Requiere Explore habilitado (mismo modelo, Identity y Post). */
+  verify?: { tavilyApiKey: string; dailySearches: number };
+}
+
+function loadVerify(env: NodeJS.ProcessEnv): Config['verify'] {
+  const enabled = env.VERIFY_ENABLED ?? 'false';
+  if (!['true', 'false'].includes(enabled)) throw new Error('VERIFY_ENABLED must be true or false');
+  if (enabled === 'false') return undefined;
+  const tavilyApiKey = env.TAVILY_API_KEY ?? '';
+  // Nunca se incluye el valor en el mensaje de error.
+  if (!/^tvly-[A-Za-z0-9_-]{8,}$/.test(tavilyApiKey)) throw new Error('Verify requires a valid TAVILY_API_KEY');
+  const searches = env.VERIFY_DAILY_SEARCHES ?? '200';
+  if (!/^\d{1,5}$/.test(searches)) throw new Error('VERIFY_DAILY_SEARCHES must be an integer between 0 and 99999');
+  return { tavilyApiKey, dailySearches: Number(searches) };
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv): Config {
@@ -15,7 +29,11 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
   }
   const enabled = env.EXPLORE_ENABLED ?? 'false';
   if (!['true', 'false'].includes(enabled)) throw new Error('EXPLORE_ENABLED must be true or false');
-  if (enabled === 'false') return { port: Number(value), version };
+  if (enabled === 'false') {
+    if ((env.VERIFY_ENABLED ?? 'false') === 'true') throw new Error('VERIFY_ENABLED requires EXPLORE_ENABLED=true');
+    return { port: Number(value), version };
+  }
+  const verify = loadVerify(env);
   const region = env.BEDROCK_REGION || env.AWS_REGION || '';
   const modelId = env.BEDROCK_CHAT_MODEL_ID ?? '';
   if (!/^[a-z]{2}(?:-[a-z]+)+-\d$/.test(region) ||
@@ -34,5 +52,5 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
   };
   return { port: Number(value), version, explore: {
     identityUrl: serviceUrl('IDENTITY_SERVICE_URL'), postUrl: serviceUrl('POST_SERVICE_URL'), region, modelId,
-  } };
+  }, ...(verify ? { verify } : {}) };
 }

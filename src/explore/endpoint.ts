@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import type { createVerifier } from '../verify/orchestrator.js';
 import { bounded, type createExplorer } from './agent.js';
 import { record } from './http.js';
 import { ServiceError } from './types.js';
@@ -7,7 +8,10 @@ import { ServiceError } from './types.js';
 export interface ExploreEndpoint {
   authenticate: (authorization: string | undefined, signal: AbortSignal) => Promise<string>;
   explore: ReturnType<typeof createExplorer>;
+  /** Modo Verificar (#285). Sin él, `modo: "verificar"` responde 404 antes de abrir el stream. */
+  verify?: ReturnType<typeof createVerifier>;
 }
+export type Mode = 'explorar' | 'verificar';
 async function body(req: IncomingMessage, signal: AbortSignal): Promise<unknown> {
   if (!/^application\/json(?:\s*;|$)/i.test(req.headers['content-type'] ?? '')) throw new ServiceError(415, 'json_required');
   return new Promise((resolve, reject) => {
@@ -32,13 +36,18 @@ async function body(req: IncomingMessage, signal: AbortSignal): Promise<unknown>
     if (signal.aborted) abort();
   });
 }
-export function parseQuestion(value: unknown): { pregunta: string; postId?: string } {
-  if (!record(value) || Object.keys(value).some((key) => !['pregunta', 'post_id'].includes(key)) ||
+export function parseQuestion(value: unknown): { pregunta: string; postId?: string; modo: Mode } {
+  if (!record(value) || Object.keys(value).some((key) => !['pregunta', 'post_id', 'modo'].includes(key)) ||
       typeof value.pregunta !== 'string' || value.pregunta.trim().length < 2 || value.pregunta.length > 2000 ||
-      (value.post_id !== undefined && (typeof value.post_id !== 'string' || !/^[a-f0-9]{24}$/i.test(value.post_id)))) {
+      (value.post_id !== undefined && (typeof value.post_id !== 'string' || !/^[a-f0-9]{24}$/i.test(value.post_id))) ||
+      (value.modo !== undefined && value.modo !== 'explorar' && value.modo !== 'verificar')) {
     throw new ServiceError(400, 'invalid_question');
   }
-  return { pregunta: value.pregunta.trim(), ...(typeof value.post_id === 'string' ? { postId: value.post_id } : {}) };
+  return {
+    pregunta: value.pregunta.trim(),
+    ...(typeof value.post_id === 'string' ? { postId: value.post_id } : {}),
+    modo: value.modo === 'verificar' ? 'verificar' : 'explorar',
+  };
 }
 export async function handleExplore(req: IncomingMessage, res: ServerResponse, endpoint: ExploreEndpoint, draining?: AbortSignal): Promise<void> {
   const disconnected = new AbortController();
@@ -58,17 +67,19 @@ export async function handleExplore(req: IncomingMessage, res: ServerResponse, e
     // Validate JWT via Identity before body processing, model access or SSE headers.
     const subject = await bounded(endpoint.authenticate(req.headers.authorization, signal), signal);
     const input = parseQuestion(await body(req, signal));
+    const verify = endpoint.verify;
+    if (input.modo === 'verificar' && !verify) throw new ServiceError(404, 'verify_disabled');
     const requestId = randomUUID();
     res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no' });
     res.flushHeaders();
     heartbeat = setInterval(() => { if (!res.destroyed) res.write(': keepalive\n\n'); }, 10_000);
     heartbeat.unref();
     emit('progreso', { fase: 'buscando', request_id: requestId });
-    const result = await bounded(
-      endpoint.explore(input.pregunta, input.postId, req.headers.authorization!, generationSignal,
-        (progress) => emit('progreso', progress), requestId),
-      signal,
-    );
+    const onProgress = (progress: unknown) => emit('progreso', progress);
+    const work: Promise<object> = input.modo === 'verificar'
+      ? verify!(input.pregunta, input.postId, req.headers.authorization!, generationSignal, onProgress, requestId)
+      : endpoint.explore(input.pregunta, input.postId, req.headers.authorization!, generationSignal, onProgress, requestId);
+    const result = await bounded(work, signal);
     signal.throwIfAborted();
     const currentSubject = await bounded(endpoint.authenticate(req.headers.authorization, signal), signal);
     signal.throwIfAborted();

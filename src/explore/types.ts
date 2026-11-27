@@ -14,7 +14,7 @@ export interface Model {
 export interface PostTools {
   execute(call: ToolCall, authorization: string, signal: AbortSignal): Promise<PostEvidence[]>;
 }
-export type Progress = (data: { fase: 'buscando' | 'pensando' | 'herramienta' | 'finalizando'; herramienta?: ToolName }) => void;
+export type Progress = (data: { fase: 'buscando' | 'pensando' | 'herramienta' | 'verificando' | 'finalizando'; herramienta?: ToolName }) => void;
 export class ServiceError extends Error {
   constructor(public readonly status: number, public readonly code: string) { super(code); }
 }
