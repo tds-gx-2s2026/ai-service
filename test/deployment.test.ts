@@ -121,5 +121,8 @@ describe('Verificar deployment wiring', () => {
     const docker = readFileSync('Dockerfile', 'utf8');
     expect(docker).toContain('COPY --chown=node:node scripts/smoke-verify.mjs');
     expect(docker).not.toMatch(/RUN.*smoke-verify/);
+    // El smoke informa por qué se rechazó cada salida del modelo (sólo la categoría).
+    const script = readFileSync('scripts/smoke-verify.mjs', 'utf8');
+    expect(script).toMatch(/rechazos: events\.slice\(evFrom\)\.filter\(\(e\) => e\.event === 'validation'\)/);
   });
 });

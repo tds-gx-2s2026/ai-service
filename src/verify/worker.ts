@@ -24,7 +24,7 @@ export const WORKER_LIMITS = {
   fuentesMax: 3,
 } as const;
 
-export interface WorkerAuditEvent { event: 'tool' | 'model' | 'result'; requestId: string; tool?: string; status: string; error?: string; durationMs?: number }
+export interface WorkerAuditEvent { event: 'tool' | 'model' | 'validation' | 'result'; requestId: string; tool?: string; status: string; error?: string; durationMs?: number }
 export interface WorkerOptions {
   /** Nunca recibe la afirmación ni contenido web: sólo metadatos. */
   audit?: (event: WorkerAuditEvent) => void;
@@ -57,30 +57,50 @@ export function normalizeText(text: string): string {
 
 interface ReadPage { title: string; texts: string[] }
 
+/** Por qué se rechazó una salida del modelo. Sólo la categoría: nunca su contenido. */
+export type RejectionReason =
+  | 'not_json' | 'prose_around_json' | 'not_object' | 'extra_keys' | 'bad_veredicto'
+  | 'explicacion_empty' | 'explicacion_too_long' | 'explicacion_unsafe'
+  | 'fuentes_invalid' | 'fuentes_too_many' | 'fuentes_missing' | 'fuente_invalid'
+  | 'url_not_read' | 'cita_too_short' | 'cita_too_long' | 'cita_not_found' | 'fuente_duplicate';
+
 /** Valida la salida final del modelo contra lo que el worker efectivamente leyó. */
-export function validateVerdict(text: string, claim: string, read: Map<string, ReadPage>): ClaimVerdict | null {
+export function checkVerdict(text: string, claim: string, read: Map<string, ReadPage>): { verdict: ClaimVerdict } | { reason: RejectionReason } {
   let value: unknown;
-  try { value = JSON.parse(unwrapJson(text)); } catch { return null; }
-  if (!record(value) || Object.keys(value).some((key) => !['veredicto', 'explicacion', 'fuentes'].includes(key))) return null;
+  try { value = JSON.parse(unwrapJson(text)); } catch {
+    // Distingue «no hay JSON» de «hay un objeto JSON con texto alrededor» (el modelo razonó en voz alta).
+    return { reason: /\{[\s\S]*\}/.test(text) ? 'prose_around_json' : 'not_json' };
+  }
+  if (!record(value)) return { reason: 'not_object' };
+  if (Object.keys(value).some((key) => !['veredicto', 'explicacion', 'fuentes'].includes(key))) return { reason: 'extra_keys' };
   const { veredicto, explicacion, fuentes } = value;
-  if (typeof veredicto !== 'string' || !(VEREDICTOS as readonly string[]).includes(veredicto)) return null;
-  if (typeof explicacion !== 'string' || !explicacion.trim() || explicacion.length > WORKER_LIMITS.explicacionMax ||
-      UNSAFE_PROSE.some((pattern) => pattern.test(explicacion))) return null;
-  if (!Array.isArray(fuentes) || fuentes.length > WORKER_LIMITS.fuentesMax) return null;
-  if (NEEDS_SOURCES.has(veredicto as Veredicto) && fuentes.length === 0) return null;
+  if (typeof veredicto !== 'string' || !(VEREDICTOS as readonly string[]).includes(veredicto)) return { reason: 'bad_veredicto' };
+  if (typeof explicacion !== 'string' || !explicacion.trim()) return { reason: 'explicacion_empty' };
+  if (explicacion.length > WORKER_LIMITS.explicacionMax) return { reason: 'explicacion_too_long' };
+  if (UNSAFE_PROSE.some((pattern) => pattern.test(explicacion))) return { reason: 'explicacion_unsafe' };
+  if (!Array.isArray(fuentes)) return { reason: 'fuentes_invalid' };
+  if (fuentes.length > WORKER_LIMITS.fuentesMax) return { reason: 'fuentes_too_many' };
+  if (NEEDS_SOURCES.has(veredicto as Veredicto) && fuentes.length === 0) return { reason: 'fuentes_missing' };
   const valid: Fuente[] = [];
   for (const fuente of fuentes) {
     if (!record(fuente) || Object.keys(fuente).some((key) => !['url', 'cita'].includes(key)) ||
-        typeof fuente.url !== 'string' || typeof fuente.cita !== 'string') return null;
+        typeof fuente.url !== 'string' || typeof fuente.cita !== 'string') return { reason: 'fuente_invalid' };
     const page = read.get(fuente.url);
     const cita = fuente.cita.trim();
-    if (!page || cita.length < WORKER_LIMITS.citaMin || cita.length > WORKER_LIMITS.citaMax) return null;
+    if (!page) return { reason: 'url_not_read' };
+    if (cita.length < WORKER_LIMITS.citaMin) return { reason: 'cita_too_short' };
+    if (cita.length > WORKER_LIMITS.citaMax) return { reason: 'cita_too_long' };
     const needle = normalizeText(cita);
-    if (!page.texts.some((content) => normalizeText(content).includes(needle))) return null;
-    if (valid.some((other) => other.url === fuente.url)) return null; // Una fuente por URL.
+    if (!page.texts.some((content) => normalizeText(content).includes(needle))) return { reason: 'cita_not_found' };
+    if (valid.some((other) => other.url === fuente.url)) return { reason: 'fuente_duplicate' }; // Una fuente por URL.
     valid.push({ url: fuente.url, titulo: page.title, cita });
   }
-  return { afirmacion: claim, veredicto: veredicto as Veredicto, explicacion: explicacion.trim(), fuentes: valid };
+  return { verdict: { afirmacion: claim, veredicto: veredicto as Veredicto, explicacion: explicacion.trim(), fuentes: valid } };
+}
+
+export function validateVerdict(text: string, claim: string, read: Map<string, ReadPage>): ClaimVerdict | null {
+  const checked = checkVerdict(text, claim, read);
+  return 'verdict' in checked ? checked.verdict : null;
 }
 
 function todayInArgentina(now: Date): string {
@@ -203,7 +223,9 @@ export function createVerifyWorker(model: VerifyModel, web: WebSearch, options: 
         }
 
         const text = reply.content.flatMap((block) => 'text' in block ? [block.text] : []).join('');
-        const verdict = validateVerdict(text, claim, read);
+        const checked = checkVerdict(text, claim, read);
+        if ('reason' in checked) audit({ event: 'validation', requestId, status: 'rejected', error: checked.reason });
+        const verdict = 'verdict' in checked ? checked.verdict : null;
         if (verdict) {
           // Si la web no estuvo disponible (tope agotado, Tavily caído) un «sin_evidencia» engañaría:
           // en ese caso la afirmación queda como no verificada, diga lo que diga el modelo.
