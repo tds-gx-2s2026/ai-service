@@ -35,7 +35,7 @@ export interface WorkerOptions {
 
 const FAILED_TEXT = 'No se pudo verificar esta afirmación.';
 const FINAL_ROUND_NOTE = 'Última ronda: no llames más herramientas. Respondé sólo con el JSON final {veredicto, explicacion, fuentes}. Si no tenés evidencia suficiente, usá "sin_evidencia".';
-const RETRY_NOTE = 'Salida inválida. Reintentá una sola vez con el JSON {veredicto, explicacion, fuentes}: sólo URLs que leíste, citas copiadas textualmente de su contenido y explicación sin URLs.';
+const RETRY_NOTE = 'Salida inválida. Reintentá una sola vez con el JSON {veredicto, explicacion, fuentes}: sólo URLs que leíste, citas copiadas textualmente de su contenido, de entre 20 y 300 caracteres, y explicación sin URLs.';
 const RETRYABLE = new Set(['ThrottlingException', 'ServiceUnavailableException', 'ModelTimeoutException', 'TimeoutError']);
 const SAFE_ERRORS = new Set([...RETRYABLE, 'AccessDeniedException', 'ValidationException', 'ResourceNotFoundException', 'ModelErrorException', 'InternalServerException', 'ServiceQuotaExceededException', 'AbortError']);
 /**
@@ -50,9 +50,13 @@ const UNSAFE_PROSE = [
 ];
 const NEEDS_SOURCES: ReadonlySet<Veredicto> = new Set(['verdadero', 'falso', 'enganoso']);
 
-/** Normaliza para comparar citas: minúsculas, sin marcas de markdown, comillas unificadas y espacios colapsados. */
+/**
+ * Normaliza para comparar citas: sin imágenes, links de markdown reducidos a su texto visible (el modelo
+ * cita lo que se lee, no `[texto](url)`), minúsculas, sin marcas de markdown, comillas unificadas y
+ * espacios colapsados.
+ */
 export function normalizeText(text: string): string {
-  return text.toLowerCase().replace(/[*_#`>]/g, '').replace(/[“”«»]/g, '"').replace(/[‘’]/g, "'").replace(/\s+/g, ' ').trim();
+  return text.replace(/!\[[^\]]*\]\([^)]*\)/g, '').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').toLowerCase().replace(/[*_#`>]/g, '').replace(/[“”«»]/g, '"').replace(/[‘’]/g, "'").replace(/\s+/g, ' ').trim();
 }
 
 interface ReadPage { title: string; texts: string[] }

@@ -308,6 +308,19 @@ describe('validateVerdict', () => {
     expect(check({ ...verdadero, explicacion: 'El 26-11-2026 el INDEC informó 2,2%. La Av. Callao 1055 es otra sede, según la U. de San Andrés.' })).not.toBeNull();
   });
 
+  it('acepta una cita del texto visible de un link en markdown', () => {
+    const linked = new Map([[SEDES.url, { title: 'Sedes', texts: ['**Dirección:** [Vito Dumas 284 (B1644BID) Victoria, Pcia. de Bs. As](https://www.google.com.ar/maps/place/x) ![mapa](https://img/x.png)'] }]]);
+    const text = JSON.stringify({ ...verdadero, fuentes: [{ url: SEDES.url, cita: 'Dirección: Vito Dumas 284 (B1644BID) Victoria, Pcia. de Bs. As' }] });
+    expect(checkVerdict(text, CLAIM, linked)).toHaveProperty('verdict');
+    // Sigue exigiendo que el texto esté: la URL del link no cuenta como contenido citable.
+    const viaUrl = JSON.stringify({ ...verdadero, fuentes: [{ url: SEDES.url, cita: 'www.google.com.ar/maps/place/x' }] });
+    expect(checkVerdict(viaUrl, CLAIM, linked)).toEqual({ reason: 'cita_not_found' });
+  });
+
+  it('normaliza links e imágenes de markdown a su texto visible', () => {
+    expect(normalizeText('Ver [la nota](https://x.com/a) ![logo](l.png) acá')).toBe('ver la nota acá');
+  });
+
   it('normaliza comillas, markdown y espacios', () => {
     expect(normalizeText('**Hola**  “mundo”\n‘x’')).toBe('hola "mundo" \'x\'');
   });
