@@ -41,7 +41,7 @@ export function createBedrockModel(region: string, modelId: string,
       let result;
       try { result = await client.send(new ConverseCommand({
         modelId, system: [{ text: SYSTEM_PROMPT }], messages: toBedrock(messages),
-        toolConfig: { tools: TOOLS }, inferenceConfig: { maxTokens: 1600, temperature: 0 },
+        toolConfig: { tools: TOOLS }, inferenceConfig: { maxTokens: 1600 },
       }), { abortSignal: requestSignal }); } catch (error) {
         if (requestSignal.aborted && !signal.aborted) throw new DOMException('Model deadline', 'TimeoutError');
         throw error;
