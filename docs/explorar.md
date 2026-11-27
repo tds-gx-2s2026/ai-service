@@ -127,10 +127,8 @@ definida). No guarda ni imprime el JWT. El Deployment corre con
 Actions tiene `AI_DEPLOY_ENABLED=true`, `AI_EXPLORE_ENABLED=true` y el perfil Haiku
 configurado en `us-east-2`. La pantalla Explorar se integró en la app ese día. [PR mobile #65](https://github.com/tds-gx-2s2026/udesa-x-mobile/pull/65).
 
-Logs actuales: request_id generado, tool de allowlist, resultado y duración; uso
-de tokens/latencia/prompt version del modelo; errores no recuperables del modelo
-por nombre saneado (`event: 'model'`, `status: 'error'`, `error`). No se registran pregunta, argumentos,
-posts, resúmenes, JWT ni errores crudos. Aún no son la integración Langfuse/OTEL.
+Los logs incluyen el ID de consulta, la herramienta, el resultado, la duración, los tokens y
+la versión del prompt. Sólo Langfuse recibe preguntas y respuestas enmascaradas. [Observabilidad](observabilidad.md).
 
 ## Verificación
 

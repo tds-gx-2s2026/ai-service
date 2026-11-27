@@ -81,8 +81,7 @@ Antes de habilitar Bedrock:
    proyectado por el webhook de IRSA (`automountServiceAccountToken: false`). Falta verificar la identidad desde el pod (smoke del workflow).
 3. Configurar el ARN del perfil existente y hacer una invocación mínima controlada;
    ACTIVE en el catálogo no es evidencia de acceso runtime ni de costo real.
-4. Agregar Langfuse/OTEL y sus secrets cuando exista código que los consuma;
-   enmascarar datos sensibles antes de enviar trazas.
+4. Para activar Grafana y Langfuse, configurar las variables y los secrets de Actions. [Observabilidad](observabilidad.md).
 5. Implementar y probar Gateway SSE, límites, JWT backend y tools read-only antes
    de exponer `/api/ai/assistant`.
 
