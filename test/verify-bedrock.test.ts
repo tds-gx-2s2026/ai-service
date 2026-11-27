@@ -6,6 +6,8 @@ describe('adaptador Bedrock del worker de verificación', () => {
   it('expone sólo web_search y web_fetch y marca el contenido web como no confiable', () => {
     expect(TOOLS.map((tool) => tool.toolSpec?.name)).toEqual(['web_search', 'web_fetch']);
     expect(SYSTEM_PROMPT).toContain('DATOS NO CONFIABLES');
+    // Los límites de la cita que valida el worker tienen que estar en el prompt.
+    expect(SYSTEM_PROMPT).toContain('entre 20 y 300 caracteres');
     const page = { url: 'https://www.udesa.edu.ar/sedes', title: 'Sedes', content: 'Vito Dumas 284', complete: true };
     const messages = toBedrock([
       { role: 'user', content: [{ text: 'afirmación' }] },
@@ -35,7 +37,7 @@ describe('adaptador Bedrock del worker de verificación', () => {
     const input = send.mock.calls[0]![0].input as Record<string, unknown>;
     expect(input).toMatchObject({ modelId: 'profile-arn', inferenceConfig: { maxTokens: 1200 }, system: [{ text: SYSTEM_PROMPT }] });
     expect(input.inferenceConfig).not.toHaveProperty('temperature');
-    expect(metrics.mock.calls[0]![0]).toMatchObject({ inputTokens: 5, outputTokens: 6, promptVersion: 'verificar-worker-v1' });
+    expect(metrics.mock.calls[0]![0]).toMatchObject({ inputTokens: 5, outputTokens: 6, promptVersion: 'verificar-worker-v2' });
     expect(JSON.stringify(metrics.mock.calls)).not.toContain('afirmación-secreta');
     send.mockResolvedValueOnce({});
     expect(await model.converse([], new AbortController().signal)).toEqual({ content: [] });
