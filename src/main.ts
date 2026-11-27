@@ -14,6 +14,7 @@ import { createVerifyWorker } from './verify/worker.js';
 const config = loadConfig(process.env);
 const log = (event: object) => console.log(JSON.stringify(event));
 const usage = (metric: object) => log({ event: 'model_usage', ...metric });
+const budget = config.verify ? createDailySearchBudget(config.verify.dailySearches) : undefined;
 const endpoint = config.explore ? {
   authenticate: createAuthenticator(config.explore.identityUrl),
   explore: createExplorer(
@@ -27,10 +28,11 @@ const endpoint = config.explore ? {
       worker: createVerifyWorker(
         createVerifyBedrockModel(config.explore.region, config.explore.modelId, undefined, usage),
         createTavilySearch(config.verify.tavilyApiKey),
-        { audit: log, takeSearch: createDailySearchBudget(config.verify.dailySearches) },
+        { audit: log, takeSearch: budget!.take },
       ),
       posts: createPostSource(config.explore.postUrl),
       audit: log,
+      canSearch: budget!.available,
     }),
   } : {}),
 } : undefined;

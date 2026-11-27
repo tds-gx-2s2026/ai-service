@@ -53,6 +53,7 @@ describe('verify configuration', () => {
   });
   it('requires Explore, a valid key and a sane budget, without leaking the key', () => {
     expect(() => loadConfig({ VERIFY_ENABLED: 'true', TAVILY_API_KEY: key })).toThrow('requires EXPLORE_ENABLED');
+    expect(() => loadConfig({ VERIFY_ENABLED: 'yes' })).toThrow('VERIFY_ENABLED must be true or false');
     expect(() => loadConfig({ ...explore, VERIFY_ENABLED: 'yes' })).toThrow('VERIFY_ENABLED');
     expect(() => loadConfig({ ...explore, VERIFY_ENABLED: 'true' })).toThrow('TAVILY_API_KEY');
     const error = (() => { try { loadConfig({ ...explore, VERIFY_ENABLED: 'true', TAVILY_API_KEY: 'sk-secret-value' }); } catch (e) { return String(e); } })();

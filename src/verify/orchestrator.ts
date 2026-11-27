@@ -33,20 +33,23 @@ const AVISOS = {
   noClaims: 'No encontré afirmaciones verificables en el texto.',
   extractFailed: 'No se pudo analizar el texto para verificarlo. Probá de nuevo en unos minutos.',
   allFailed: 'No se pudo verificar ninguna afirmación en este momento. Probá de nuevo en unos minutos.',
+  someFailed: 'Algunas afirmaciones no se pudieron verificar en este momento.',
+  noBudget: 'Se alcanzó el límite diario de verificaciones de UdeSA-X. Probá de nuevo mañana.',
 } as const;
 
 /** Valida la salida del extractor: JSON {afirmaciones: string[]} con hasta 3 afirmaciones únicas. */
 export function parseClaims(text: string): string[] | null {
   let value: unknown;
   try { value = JSON.parse(unwrapJson(text)); } catch { return null; }
-  if (!record(value) || Object.keys(value).some((key) => key !== 'afirmaciones') || !Array.isArray(value.afirmaciones) ||
-      value.afirmaciones.length > VERIFY_LIMITS.claims) return null;
+  if (!record(value) || Object.keys(value).some((key) => key !== 'afirmaciones') || !Array.isArray(value.afirmaciones)) return null;
+  // Tolerante: descarta elementos inválidos o repetidos y se queda con las primeras 3.
   const claims: string[] = [];
   for (const item of value.afirmaciones) {
-    if (typeof item !== 'string') return null;
+    if (typeof item !== 'string') continue;
     const claim = item.trim().replace(/\s+/g, ' ');
-    if (claim.length < WORKER_LIMITS.claimMin || claim.length > WORKER_LIMITS.claimMax) return null;
+    if (claim.length < WORKER_LIMITS.claimMin || claim.length > WORKER_LIMITS.claimMax) continue;
     if (!claims.some((other) => other.toLowerCase() === claim.toLowerCase())) claims.push(claim);
+    if (claims.length === VERIFY_LIMITS.claims) break;
   }
   return claims;
 }
@@ -56,6 +59,8 @@ export function createVerifier(deps: {
   worker: VerifyWorker;
   posts: PostSource;
   audit?: (event: VerifyAuditEvent) => void;
+  /** Tope global de búsquedas: si ya se agotó, no se gasta en el modelo. */
+  canSearch?: () => boolean;
 }) {
   const audit = deps.audit ?? (() => {});
   return async (pregunta: string, postId: string | undefined, authorization: string, parentSignal: AbortSignal,
@@ -82,6 +87,8 @@ export function createVerifier(deps: {
     }
     const posts = post ? [post] : [];
 
+    if (deps.canSearch && !deps.canSearch()) return done({ posts, afirmaciones: [], aviso: AVISOS.noBudget }, 'no_budget');
+
     // 2. Extraer afirmaciones (sin red, sin herramientas). Un reintento ante throttling o salida inválida.
     progress({ fase: 'pensando' });
     const input = JSON.stringify({ pregunta, ...(post ? { post: post.content } : {}) });
@@ -106,7 +113,8 @@ export function createVerifier(deps: {
       ? result.value
       : { afirmacion: claims[i]!, veredicto: 'no_verificado', explicacion: 'No se pudo verificar esta afirmación.', fuentes: [] });
     progress({ fase: 'finalizando' });
-    const allFailed = afirmaciones.every((claim) => claim.veredicto === 'no_verificado');
-    return done({ posts, afirmaciones, ...(allFailed ? { aviso: AVISOS.allFailed } : {}) }, allFailed ? 'all_failed' : 'ok');
+    const failed = afirmaciones.filter((claim) => claim.veredicto === 'no_verificado').length;
+    const aviso = failed === afirmaciones.length ? AVISOS.allFailed : failed > 0 ? AVISOS.someFailed : undefined;
+    return done({ posts, afirmaciones, ...(aviso ? { aviso } : {}) }, failed === afirmaciones.length ? 'all_failed' : failed ? 'some_failed' : 'ok');
   };
 }

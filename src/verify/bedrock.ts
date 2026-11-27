@@ -12,7 +12,7 @@ Reglas:
 - Si Chequeado ya verificó la afirmación, podés usar su veredicto como fuente.
 - "enganoso": la afirmación tiene una parte cierta pero saca el dato de contexto, exagera o mezcla períodos.
 Tu salida final es SÓLO JSON, sin markdown:
-{"veredicto":"verdadero"|"falso"|"enganoso"|"sin_evidencia","explicacion":"hasta 500 caracteres, sin URLs","fuentes":[{"url":"URL leída","cita":"fragmento copiado TEXTUAL de esa página, hasta 300 caracteres"}]}
+{"veredicto":"verdadero"|"falso"|"enganoso"|"sin_evidencia","explicacion":"hasta 500 caracteres, en texto plano, sin URLs, dominios, mails ni teléfonos","fuentes":[{"url":"URL leída","cita":"fragmento copiado TEXTUAL de esa página, hasta 300 caracteres"}]}
 Para verdadero, falso o enganoso incluí entre 1 y 3 fuentes. Para sin_evidencia, "fuentes" puede ser []. Nunca inventes URLs ni citas: cada cita tiene que aparecer tal cual en el contenido que recibiste.`;
 
 export const TOOLS: Tool[] = [

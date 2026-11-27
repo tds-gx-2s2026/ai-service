@@ -91,7 +91,22 @@ describe('orquestador de Verificar', () => {
     const t = setup({ worker, extract: vi.fn().mockResolvedValue(claimsJson(['Primera afirmación', 'Segunda afirmación'])) });
     const result = await t.run('x?');
     expect(result.afirmaciones.map((claim) => claim.veredicto)).toEqual(['no_verificado', 'verdadero']);
-    expect(result.aviso).toBeUndefined();
+    expect(result.aviso).toContain('Algunas afirmaciones');
+  });
+
+  it('sin aviso cuando todas se verificaron', async () => {
+    const t = setup({ worker: vi.fn<VerifyWorker>().mockImplementation(async (claim) => verdict(claim, 'verdadero')) });
+    expect((await t.run('x?')).aviso).toBeUndefined();
+  });
+
+  it('con el tope global agotado no gasta en el modelo ni lanza workers', async () => {
+    const extract = vi.fn();
+    const worker = vi.fn<VerifyWorker>();
+    const verify = createVerifier({ extract, worker, posts: { read: vi.fn().mockResolvedValue(POST) }, canSearch: () => false });
+    const result = await verify('¿Es verdad?', POST_ID, 'Bearer user', signal(), vi.fn(), 'req1');
+    expect(result).toMatchObject({ posts: [POST], afirmaciones: [], aviso: expect.stringContaining('límite diario') });
+    expect(extract).not.toHaveBeenCalled();
+    expect(worker).not.toHaveBeenCalled();
   });
 
   it('avisa si no se pudo verificar ninguna', async () => {
@@ -128,11 +143,11 @@ describe('parseClaims', () => {
     expect(parseClaims('```json\n{"afirmaciones":["  Uno  dos tres ","uno dos tres","Otra afirmación"]}\n```')).toEqual(['Uno dos tres', 'Otra afirmación']);
     expect(parseClaims('{"afirmaciones":[]}')).toEqual([]);
   });
-  it.each([
-    'no json', '[]', '{"afirmaciones":"x"}', '{"afirmaciones":[],"extra":1}',
-    '{"afirmaciones":["a1 b2","c3 d4","e5 f6","g7 h8"]}', '{"afirmaciones":[1]}', '{"afirmaciones":["ab"]}',
-    JSON.stringify({ afirmaciones: ['x'.repeat(501)] }),
-  ])('rechaza %s', (text) => expect(parseClaims(text)).toBeNull());
+  it('descarta elementos inválidos y se queda con las primeras 3 en vez de fallar', () => {
+    expect(parseClaims('{"afirmaciones":["a1 b2","c3 d4","e5 f6","g7 h8"]}')).toEqual(['a1 b2', 'c3 d4', 'e5 f6']);
+    expect(parseClaims(JSON.stringify({ afirmaciones: [1, 'ab', 'x'.repeat(501), 'Una válida'] }))).toEqual(['Una válida']);
+  });
+  it.each(['no json', '[]', '{"afirmaciones":"x"}', '{"afirmaciones":[],"extra":1}'])('rechaza %s', (text) => expect(parseClaims(text)).toBeNull());
 });
 
 describe('extractor de afirmaciones', () => {
@@ -168,15 +183,19 @@ describe('extractor de afirmaciones', () => {
 describe('tope diario de búsquedas', () => {
   it('cuenta por día argentino y se resetea al cambiar de día', async () => {
     let now = new Date('2026-11-27T02:59:00Z'); // 26/11 23:59 en Argentina
-    const take = createDailySearchBudget(2, () => now);
-    expect([await take(), await take(), await take()]).toEqual([true, true, false]);
+    const budget = createDailySearchBudget(2, () => now);
+    expect(budget.available()).toBe(true);
+    expect([await budget.take(), await budget.take(), await budget.take()]).toEqual([true, true, false]);
+    expect(budget.available()).toBe(false);
     now = new Date('2026-11-27T03:01:00Z'); // 27/11 00:01
-    expect(await take()).toBe(true);
+    expect(budget.available()).toBe(true);
+    expect(await budget.take()).toBe(true);
   });
   it('rechaza límites inválidos y permite 0 para apagar la búsqueda', async () => {
     expect(() => createDailySearchBudget(-1)).toThrow();
     expect(() => createDailySearchBudget(1.5)).toThrow();
-    expect(await createDailySearchBudget(0)()).toBe(false);
+    expect(await createDailySearchBudget(0).take()).toBe(false);
+    expect(createDailySearchBudget(0).available()).toBe(false);
   });
 });
 

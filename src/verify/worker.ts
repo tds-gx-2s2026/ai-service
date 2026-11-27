@@ -19,7 +19,7 @@ export const WORKER_LIMITS = {
   claimMin: 5,
   claimMax: 500,
   explicacionMax: 500,
-  citaMin: 8,
+  citaMin: 20,
   citaMax: 300,
   fuentesMax: 3,
 } as const;
@@ -38,6 +38,16 @@ const FINAL_ROUND_NOTE = 'Última ronda: no llames más herramientas. Respondé 
 const RETRY_NOTE = 'Salida inválida. Reintentá una sola vez con el JSON {veredicto, explicacion, fuentes}: sólo URLs que leíste, citas copiadas textualmente de su contenido y explicación sin URLs.';
 const RETRYABLE = new Set(['ThrottlingException', 'ServiceUnavailableException', 'ModelTimeoutException', 'TimeoutError']);
 const SAFE_ERRORS = new Set([...RETRYABLE, 'AccessDeniedException', 'ValidationException', 'ResourceNotFoundException', 'ModelErrorException', 'InternalServerException', 'ServiceQuotaExceededException', 'AbortError']);
+/**
+ * La explicación la escribe un modelo que leyó páginas no confiables y se muestra tal cual al usuario:
+ * no puede llevar destinos ni contactos (URLs, dominios sueltos, mails, teléfonos) ni markdown de links.
+ */
+const UNSAFE_PROSE = [
+  /\b(?:https?|ftp|file|javascript|data|mailto|tel):/i,
+  /\]\s*\(/,
+  /\b[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}\b/i,
+  /(?:\+?\d{1,4}[\s-]?)?\(?\d{2,4}\)?[\s-]\d{3,4}[\s-]\d{4}\b/,
+];
 const NEEDS_SOURCES: ReadonlySet<Veredicto> = new Set(['verdadero', 'falso', 'enganoso']);
 
 /** Normaliza para comparar citas: minúsculas, sin marcas de markdown, comillas unificadas y espacios colapsados. */
@@ -55,7 +65,7 @@ export function validateVerdict(text: string, claim: string, read: Map<string, R
   const { veredicto, explicacion, fuentes } = value;
   if (typeof veredicto !== 'string' || !(VEREDICTOS as readonly string[]).includes(veredicto)) return null;
   if (typeof explicacion !== 'string' || !explicacion.trim() || explicacion.length > WORKER_LIMITS.explicacionMax ||
-      /\b(?:https?|ftp|file|javascript|data):|\bwww\.|\]\s*\(/i.test(explicacion)) return null;
+      UNSAFE_PROSE.some((pattern) => pattern.test(explicacion))) return null;
   if (!Array.isArray(fuentes) || fuentes.length > WORKER_LIMITS.fuentesMax) return null;
   if (NEEDS_SOURCES.has(veredicto as Veredicto) && fuentes.length === 0) return null;
   const valid: Fuente[] = [];
@@ -67,6 +77,7 @@ export function validateVerdict(text: string, claim: string, read: Map<string, R
     if (!page || cita.length < WORKER_LIMITS.citaMin || cita.length > WORKER_LIMITS.citaMax) return null;
     const needle = normalizeText(cita);
     if (!page.texts.some((content) => normalizeText(content).includes(needle))) return null;
+    if (valid.some((other) => other.url === fuente.url)) return null; // Una fuente por URL.
     valid.push({ url: fuente.url, titulo: page.title, cita });
   }
   return { afirmacion: claim, veredicto: veredicto as Veredicto, explicacion: explicacion.trim(), fuentes: valid };
@@ -90,6 +101,7 @@ export function createVerifyWorker(model: VerifyModel, web: WebSearch, options: 
     const read = new Map<string, ReadPage>(); // Contenido que vio el modelo, para validar citas.
     let searches = 0;
     let fetches = 0;
+    let searched = false; // Sin al menos una búsqueda exitosa no hay veredicto posible.
     const failed = (): ClaimVerdict => ({ afirmacion: claim, veredicto: 'no_verificado', explicacion: FAILED_TEXT, fuentes: [] });
     const remember = (page: WebPage) => {
       const entry = read.get(page.url) ?? { title: page.title, texts: [] };
@@ -117,6 +129,7 @@ export function createVerifyWorker(model: VerifyModel, web: WebSearch, options: 
             return done('budget', { pages: [], error: 'presupuesto_de_busquedas_agotado' });
           }
           const pages = await web.search(input.consulta, signal);
+          searched = true;
           for (const page of pages) { offered.set(page.url, page); remember(page); }
           return done('ok', { pages });
         }
@@ -130,6 +143,10 @@ export function createVerifyWorker(model: VerifyModel, web: WebSearch, options: 
           if (known.complete) return done('cached', { pages: [known] });
           if (fetches >= WORKER_LIMITS.fetches) return done('limit', { pages: [], error: 'limite_de_lecturas_alcanzado' });
           fetches++;
+          // /extract también gasta créditos: cuenta contra el mismo tope global.
+          if (options.takeSearch && !(await options.takeSearch().catch(() => false))) {
+            return done('budget', { pages: [], error: 'presupuesto_de_busquedas_agotado' });
+          }
           const page = await web.extract(input.url, signal);
           if (!page) return done('empty', { pages: [], error: 'no_se_pudo_leer_la_pagina' });
           remember(page);
@@ -188,6 +205,12 @@ export function createVerifyWorker(model: VerifyModel, web: WebSearch, options: 
         const text = reply.content.flatMap((block) => 'text' in block ? [block.text] : []).join('');
         const verdict = validateVerdict(text, claim, read);
         if (verdict) {
+          // Si la web no estuvo disponible (tope agotado, Tavily caído) un «sin_evidencia» engañaría:
+          // en ese caso la afirmación queda como no verificada, diga lo que diga el modelo.
+          if (!searched) {
+            audit({ event: 'result', requestId, status: 'no_search' });
+            return failed();
+          }
           audit({ event: 'result', requestId, status: verdict.veredicto });
           return verdict;
         }

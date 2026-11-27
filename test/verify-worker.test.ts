@@ -102,6 +102,27 @@ describe('worker de verificación', () => {
     expect(web2.extract).toHaveBeenCalledTimes(WORKER_LIMITS.fetches);
   });
 
+  it('no acepta un veredicto si el modelo nunca buscó', async () => {
+    const model = fakeModel(answer({ veredicto: 'sin_evidencia', explicacion: 'No busqué.', fuentes: [] }));
+    expect((await createVerifyWorker(model, fakeWeb())(CLAIM, signal(), 'r')).veredicto).toBe('no_verificado');
+  });
+
+  it('el tope agotado deja la afirmación no_verificado', async () => {
+    const model = fakeModel(call('c1', 'web_search', { consulta: 'sedes' }), answer({ veredicto: 'sin_evidencia', explicacion: 'Sin búsqueda.', fuentes: [] }));
+    const result = await createVerifyWorker(model, fakeWeb(), { takeSearch: vi.fn().mockResolvedValue(false) })(CLAIM, signal(), 'r');
+    expect(result.veredicto).toBe('no_verificado');
+  });
+
+  it('cada extract también consume el tope global', async () => {
+    const takeSearch = vi.fn().mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+    const model = fakeModel(call('c1', 'web_search', { consulta: 'nota' }), call('c2', 'web_fetch', { url: NOTA.url }), answer({ veredicto: 'sin_evidencia', explicacion: 'No pude leer.', fuentes: [] }));
+    const web = fakeWeb([NOTA]);
+    await createVerifyWorker(model, web, { takeSearch })(CLAIM, signal(), 'r');
+    expect(takeSearch).toHaveBeenCalledTimes(2);
+    expect(web.extract).not.toHaveBeenCalled();
+    expect((model.converse.mock.calls[2]![0].at(-1)!.content[0] as { result: { error?: string } }).result.error).toBe('presupuesto_de_busquedas_agotado');
+  });
+
   it('respeta el tope global de búsquedas sin llamar a la web', async () => {
     const model = fakeModel(call('c1', 'web_search', { consulta: 'sedes' }), answer({ veredicto: 'sin_evidencia', explicacion: 'Sin búsqueda.', fuentes: [] }));
     const web = fakeWeb();
@@ -115,12 +136,14 @@ describe('worker de verificación', () => {
     expect(web.search).not.toHaveBeenCalled();
   });
 
-  it('convierte errores de la web en un error para el modelo, sin cortar el worker', async () => {
+  it('si la web falló, no acepta un sin_evidencia: queda no_verificado', async () => {
     for (const [error, expected] of [[new WebSearchError('rate_limited'), 'busqueda_limitada'], [new WebSearchError('unavailable'), 'busqueda_no_disponible'], [new Error('raro'), 'busqueda_no_disponible']] as const) {
       const model = fakeModel(call('c1', 'web_search', { consulta: 'sedes' }), answer({ veredicto: 'sin_evidencia', explicacion: 'La búsqueda falló.', fuentes: [] }));
       const web = fakeWeb(); web.search.mockRejectedValue(error);
-      const result = await createVerifyWorker(model, web)(CLAIM, signal(), 'r');
-      expect(result.veredicto).toBe('sin_evidencia');
+      const audit = vi.fn();
+      const result = await createVerifyWorker(model, web, { audit })(CLAIM, signal(), 'r');
+      expect(result.veredicto).toBe('no_verificado');
+      expect(audit).toHaveBeenCalledWith(expect.objectContaining({ event: 'result', status: 'no_search' }));
       expect((model.converse.mock.calls[1]![0].at(-1)!.content[0] as { result: { error?: string } }).result.error).toBe(expected);
     }
   });
@@ -247,12 +270,20 @@ describe('validateVerdict', () => {
     ['más de 3 fuentes', { ...verdadero, fuentes: Array(4).fill(verdadero.fuentes[0]) }],
     ['fuente con claves de más', { ...verdadero, fuentes: [{ ...verdadero.fuentes[0], titulo: 'x' }] }],
     ['URL no leída', { ...verdadero, fuentes: [{ url: 'https://www.udesa.edu.ar/otra', cita: 'Vito Dumas 284' }] }],
-    ['cita muy corta', { ...verdadero, fuentes: [{ url: SEDES.url, cita: 'Vito' }] }],
+    ['cita muy corta', { ...verdadero, fuentes: [{ url: SEDES.url, cita: 'Vito Dumas 284' }] }],
+    ['dominio suelto en la explicación', { ...verdadero, explicacion: 'Confirmá en udesa-avisos.com/beca antes del viernes.' }],
+    ['mail en la explicación', { ...verdadero, explicacion: 'Escribí a becas@udesa-avisos.com para reclamar.' }],
+    ['teléfono en la explicación', { ...verdadero, explicacion: 'Llamá al 11 7078-0400 para confirmar.' }],
+    ['dos fuentes con la misma URL', { ...verdadero, fuentes: [verdadero.fuentes[0], { url: SEDES.url, cita: 'Vito Dumas 284 (B1644BID) Victoria, Pcia.' }] }],
     ['cita muy larga', { ...verdadero, fuentes: [{ url: SEDES.url, cita: 'x'.repeat(301) }] }],
     ['cita que no está en la página', { ...verdadero, fuentes: [{ url: SEDES.url, cita: 'Vito Dumas 999' }] }],
     ['cita no string', { ...verdadero, fuentes: [{ url: SEDES.url, cita: 284 }] }],
   ])('rechaza %s', (_label, value) => {
     expect(check(value)).toBeNull();
+  });
+
+  it('acepta fechas, porcentajes y abreviaturas comunes en la explicación', () => {
+    expect(check({ ...verdadero, explicacion: 'El 26-11-2026 el INDEC informó 2,2%. La Av. Callao 1055 es otra sede, según la U. de San Andrés.' })).not.toBeNull();
   });
 
   it('normaliza comillas, markdown y espacios', () => {

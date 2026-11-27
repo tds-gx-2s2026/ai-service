@@ -30,7 +30,9 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
   const enabled = env.EXPLORE_ENABLED ?? 'false';
   if (!['true', 'false'].includes(enabled)) throw new Error('EXPLORE_ENABLED must be true or false');
   if (enabled === 'false') {
-    if ((env.VERIFY_ENABLED ?? 'false') === 'true') throw new Error('VERIFY_ENABLED requires EXPLORE_ENABLED=true');
+    const verify = env.VERIFY_ENABLED ?? 'false';
+    if (!['true', 'false'].includes(verify)) throw new Error('VERIFY_ENABLED must be true or false');
+    if (verify === 'true') throw new Error('VERIFY_ENABLED requires EXPLORE_ENABLED=true');
     return { port: Number(value), version };
   }
   const verify = loadVerify(env);

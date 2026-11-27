@@ -64,6 +64,7 @@ propio token OIDC proyectado (`aws-iam-token`) que el SDK canjea en STS por cred
 token de la API de Kubernetes.
 
 Las pruebas del agente y sus límites están descriptas en [Explorar](docs/explorar.md).
+El modo de verificación de afirmaciones (#285) está en [Verificar](docs/verificar.md).
 El contenedor y la matriz Node 20.19/24 se verifican en CI.
 
 ## Despliegue y rollback
