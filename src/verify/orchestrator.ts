@@ -1,3 +1,4 @@
+import { observeWorker } from '../observability/assistant.js';
 import { setTimeout as delay } from 'node:timers/promises';
 import { bounded, unwrapJson } from '../explore/agent.js';
 import { record } from '../explore/http.js';
@@ -107,7 +108,7 @@ export function createVerifier(deps: {
 
     // 3. Un worker por afirmación, en paralelo. Un worker que falla no corta a los demás.
     progress({ fase: 'verificando' });
-    const settled = await Promise.allSettled(claims.map((claim, i) => deps.worker(claim, signal, `${requestId}:${i}`)));
+    const settled = await Promise.allSettled(claims.map((claim, i) => observeWorker(claim, () => deps.worker(claim, signal, `${requestId}:${i}`))));
     if (parentSignal.aborted) throw parentSignal.reason;
     const afirmaciones = settled.map((result, i): ClaimVerdict => result.status === 'fulfilled'
       ? result.value

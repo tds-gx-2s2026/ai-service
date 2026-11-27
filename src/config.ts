@@ -1,9 +1,51 @@
 export interface Config {
+  telemetry?: TelemetryConfig;
   port: number;
   version: string;
   explore?: { identityUrl: string; postUrl: string; region: string; modelId: string };
   /** Modo Verificar (#285). Requiere Explore habilitado (mismo modelo, Identity y Post). */
   verify?: { tavilyApiKey: string; dailySearches: number };
+}
+
+export interface LangfuseConfig { baseUrl: string; authorization: string }
+
+export interface TelemetryConfig {
+  endpoint: string; authorization: string; ratio: number; environment: string;
+  model: string; judgeRate: number; langfuse?: LangfuseConfig;
+}
+
+function fraction(value: string, name: string): number {
+  const n = Number(value);
+  if (!value.trim() || !Number.isFinite(n) || n < 0 || n > 1) throw new Error(`Invalid ${name}`);
+  return n;
+}
+
+function httpsBase(raw: string, name: string): string {
+  let url: URL;
+  try { url = new URL(raw); } catch { throw new Error(`Invalid ${name}`); }
+  if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash) throw new Error(`Invalid ${name}`);
+  return url.href.replace(/\/$/, '');
+}
+
+function loadTelemetry(env: NodeJS.ProcessEnv): TelemetryConfig | undefined {
+  const enabled = env.OTEL_ENABLED === 'true';
+  const model = env.BEDROCK_CHAT_MODEL_NAME ?? 'anthropic.claude-haiku-5-5';
+  if (model.length > 128 || !/^[a-zA-Z0-9][a-zA-Z0-9._-]*(?::[0-9]+)?$/.test(model)) throw new Error('Invalid BEDROCK_CHAT_MODEL_NAME');
+  const judgeRate = fraction(env.AI_JUDGE_SAMPLE_RATE ?? '0', 'AI_JUDGE_SAMPLE_RATE');
+  const { LANGFUSE_PUBLIC_KEY: pk, LANGFUSE_SECRET_KEY: sk, LANGFUSE_BASE_URL: url } = env;
+  let langfuse: LangfuseConfig | undefined;
+  if (pk || sk || url) {
+    if (!enabled || !pk?.trim() || !sk?.trim() || !url) throw new Error('Langfuse requires OTEL_ENABLED and complete configuration');
+    langfuse = { baseUrl: httpsBase(url, 'LANGFUSE_BASE_URL'), authorization: 'Basic ' + Buffer.from(pk + ':' + sk).toString('base64') };
+  }
+  if (!enabled) return undefined;
+  const endpoint = httpsBase(env.OTEL_EXPORTER_OTLP_ENDPOINT ?? '', 'OTEL_EXPORTER_OTLP_ENDPOINT');
+  const authorization = env.OTEL_EXPORTER_OTLP_AUTHORIZATION;
+  if (!authorization || !/^Basic [A-Za-z0-9+/]+=*$/.test(authorization)) throw new Error('Invalid OTEL_EXPORTER_OTLP_AUTHORIZATION');
+  const environment = env.OTEL_DEPLOYMENT_ENVIRONMENT ?? 'production';
+  if (!/^[a-zA-Z0-9._-]{1,64}$/.test(environment)) throw new Error('Invalid OTEL_DEPLOYMENT_ENVIRONMENT');
+  return { endpoint, authorization, ratio: fraction(env.OTEL_TRACES_SAMPLER_ARG ?? '1', 'OTEL_TRACES_SAMPLER_ARG'),
+    environment, model, judgeRate, langfuse };
 }
 
 function loadVerify(env: NodeJS.ProcessEnv): Config['verify'] {
@@ -27,13 +69,15 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
   if (!/^[a-zA-Z0-9._-]{1,64}$/.test(version)) {
     throw new Error('APP_VERSION must contain 1-64 safe identifier characters');
   }
+  const telemetry = loadTelemetry(env);
+  const base = { port: Number(value), version, ...(telemetry && { telemetry }) };
   const enabled = env.EXPLORE_ENABLED ?? 'false';
   if (!['true', 'false'].includes(enabled)) throw new Error('EXPLORE_ENABLED must be true or false');
   if (enabled === 'false') {
     const verify = env.VERIFY_ENABLED ?? 'false';
     if (!['true', 'false'].includes(verify)) throw new Error('VERIFY_ENABLED must be true or false');
     if (verify === 'true') throw new Error('VERIFY_ENABLED requires EXPLORE_ENABLED=true');
-    return { port: Number(value), version };
+    return base;
   }
   const verify = loadVerify(env);
   const region = env.BEDROCK_REGION || env.AWS_REGION || '';
@@ -52,7 +96,7 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
     }
     return url.origin;
   };
-  return { port: Number(value), version, explore: {
+  return { ...base, explore: {
     identityUrl: serviceUrl('IDENTITY_SERVICE_URL'), postUrl: serviceUrl('POST_SERVICE_URL'), region, modelId,
   }, ...(verify ? { verify } : {}) };
 }

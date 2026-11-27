@@ -1,3 +1,4 @@
+import { observedFetch } from '../observability/http.js';
 import { readJson, record } from '../explore/http.js';
 import { ALLOWED_DOMAINS, isAllowedUrl } from './allowlist.js';
 
@@ -64,7 +65,7 @@ export function createTavilySearch(apiKey: string, fetcher: typeof fetch = fetch
     const timeout = AbortSignal.any([signal, AbortSignal.timeout(WEB_LIMITS.timeoutMs)]);
     let response: Response;
     try {
-      response = await fetcher(TAVILY_URL + path, {
+      response = await observedFetch(fetcher, 'Tavily', TAVILY_URL + path, {
         method: 'POST', redirect: 'error', signal: timeout,
         headers: { authorization: `Bearer ${apiKey}`, 'content-type': 'application/json', accept: 'application/json' },
         body: JSON.stringify(body),

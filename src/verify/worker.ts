@@ -1,3 +1,4 @@
+import { invalidCitation, observeTool, type ToolOutcome } from '../observability/assistant.js';
 import { setTimeout as delay } from 'node:timers/promises';
 import { bounded, unwrapJson } from '../explore/agent.js';
 import { record } from '../explore/http.js';
@@ -48,6 +49,8 @@ const UNSAFE_PROSE = [
   /\b[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}\b/i,
   /(?:\+?\d{1,4}[\s-]?)?\(?\d{2,4}\)?[\s-]\d{3,4}[\s-]\d{4}\b/,
 ];
+/** Un destino o link en la explicación es una cita fuera de `fuentes` (mismo criterio que Explorar). */
+const LINK = /\b(?:https?|ftp|file|javascript|data|mailto):|\bwww\.|\]\s*\(/i;
 const NEEDS_SOURCES: ReadonlySet<Veredicto> = new Set(['verdadero', 'falso', 'enganoso']);
 
 /** Texto que se lee de un fragmento en markdown: sin imágenes, links reducidos a su texto y sin marcas de formato. */
@@ -72,6 +75,12 @@ export type RejectionReason =
   | 'fuentes_invalid' | 'fuentes_too_many' | 'fuentes_missing' | 'fuente_invalid'
   | 'url_not_read' | 'cita_too_short' | 'cita_too_long' | 'cita_not_found' | 'fuente_duplicate';
 
+/** Una fuente que no sale de lo leído cuenta como cita inválida en la métrica y el score (#13). */
+function cited(reason: RejectionReason): { reason: RejectionReason } {
+  invalidCitation();
+  return { reason };
+}
+
 /** Valida la salida final del modelo contra lo que el worker efectivamente leyó. */
 export function checkVerdict(text: string, claim: string, read: Map<string, ReadPage>): { verdict: ClaimVerdict } | { reason: RejectionReason } {
   let value: unknown;
@@ -85,23 +94,27 @@ export function checkVerdict(text: string, claim: string, read: Map<string, Read
   if (typeof veredicto !== 'string' || !(VEREDICTOS as readonly string[]).includes(veredicto)) return { reason: 'bad_veredicto' };
   if (typeof explicacion !== 'string' || !explicacion.trim()) return { reason: 'explicacion_empty' };
   if (explicacion.length > WORKER_LIMITS.explicacionMax) return { reason: 'explicacion_too_long' };
-  if (UNSAFE_PROSE.some((pattern) => pattern.test(explicacion))) return { reason: 'explicacion_unsafe' };
+  if (UNSAFE_PROSE.some((pattern) => pattern.test(explicacion))) {
+    // Un link en la explicación es una cita fuera de `fuentes` (#13).
+    if (LINK.test(explicacion)) invalidCitation();
+    return { reason: 'explicacion_unsafe' };
+  }
   if (!Array.isArray(fuentes)) return { reason: 'fuentes_invalid' };
-  if (fuentes.length > WORKER_LIMITS.fuentesMax) return { reason: 'fuentes_too_many' };
+  if (fuentes.length > WORKER_LIMITS.fuentesMax) return cited('fuentes_too_many');
   if (NEEDS_SOURCES.has(veredicto as Veredicto) && fuentes.length === 0) return { reason: 'fuentes_missing' };
   const valid: Fuente[] = [];
   for (const fuente of fuentes) {
     if (!record(fuente) || Object.keys(fuente).some((key) => !['url', 'cita'].includes(key)) ||
-        typeof fuente.url !== 'string' || typeof fuente.cita !== 'string') return { reason: 'fuente_invalid' };
+        typeof fuente.url !== 'string' || typeof fuente.cita !== 'string') return cited('fuente_invalid');
     const page = read.get(fuente.url);
     // El largo se mide sobre lo que se lee, y eso es lo que se muestra: nunca markdown ni URLs de links.
     const cita = visibleText(fuente.cita);
-    if (!page) return { reason: 'url_not_read' };
-    if (cita.length < WORKER_LIMITS.citaMin) return { reason: 'cita_too_short' };
-    if (cita.length > WORKER_LIMITS.citaMax) return { reason: 'cita_too_long' };
+    if (!page) return cited('url_not_read');
+    if (cita.length < WORKER_LIMITS.citaMin) return cited('cita_too_short');
+    if (cita.length > WORKER_LIMITS.citaMax) return cited('cita_too_long');
     const needle = normalizeText(cita);
-    if (!page.texts.some((content) => normalizeText(content).includes(needle))) return { reason: 'cita_not_found' };
-    if (valid.some((other) => other.url === fuente.url)) return { reason: 'fuente_duplicate' }; // Una fuente por URL.
+    if (!page.texts.some((content) => normalizeText(content).includes(needle))) return cited('cita_not_found');
+    if (valid.some((other) => other.url === fuente.url)) return cited('fuente_duplicate'); // Una fuente por URL.
     valid.push({ url: fuente.url, titulo: page.title, cita });
   }
   return { verdict: { afirmacion: claim, veredicto: veredicto as Veredicto, explicacion: explicacion.trim(), fuentes: valid } };
@@ -142,51 +155,57 @@ export function createVerifyWorker(model: VerifyModel, web: WebSearch, options: 
     const runTool = async (call: WebToolCall): Promise<{ pages: WebPage[]; error?: string }> => {
       const started = Date.now();
       const tool = call.name === 'web_search' || call.name === 'web_fetch' ? call.name : 'rejected';
-      const done = (status: string, result: { pages: WebPage[]; error?: string }) => {
-        audit({ event: 'tool', requestId, tool, status, durationMs: Date.now() - started });
-        return result;
-      };
-      const input = call.input;
-      try {
-        if (tool === 'web_search') {
-          if (!record(input) || Object.keys(input).some((key) => key !== 'consulta') || typeof input.consulta !== 'string') {
-            return done('invalid', { pages: [], error: 'argumentos_invalidos' });
+      return observeTool(tool, call.input, async setOutcome => {
+        const done = (status: ToolOutcome | `error:${WebSearchError['code']}`, result: { pages: WebPage[]; error?: string }) => {
+          setOutcome(status.startsWith('error:') ? 'error' : status as ToolOutcome);
+          audit({ event: 'tool', requestId, tool, status, durationMs: Date.now() - started });
+          return result;
+        };
+        const input = call.input;
+        try {
+          if (tool === 'web_search') {
+            if (!record(input) || Object.keys(input).some((key) => key !== 'consulta') || typeof input.consulta !== 'string') {
+              return done('invalid', { pages: [], error: 'argumentos_invalidos' });
+            }
+            if (searches >= WORKER_LIMITS.searches) return done('limit', { pages: [], error: 'limite_de_busquedas_alcanzado' });
+            searches++;
+            if (options.takeSearch && !(await options.takeSearch().catch(() => false))) {
+              return done('budget', { pages: [], error: 'presupuesto_de_busquedas_agotado' });
+            }
+            const pages = await web.search(input.consulta, signal);
+            searched = true;
+            for (const page of pages) { offered.set(page.url, page); remember(page); }
+            return done('ok', { pages });
           }
-          if (searches >= WORKER_LIMITS.searches) return done('limit', { pages: [], error: 'limite_de_busquedas_alcanzado' });
-          searches++;
-          if (options.takeSearch && !(await options.takeSearch().catch(() => false))) {
-            return done('budget', { pages: [], error: 'presupuesto_de_busquedas_agotado' });
+          if (tool === 'web_fetch') {
+            if (!record(input) || Object.keys(input).some((key) => key !== 'url') || typeof input.url !== 'string') {
+              return done('invalid', { pages: [], error: 'argumentos_invalidos' });
+            }
+            const known = offered.get(input.url);
+            // Sólo URLs que salieron de un web_search de este mismo worker: el modelo no elige destinos.
+            if (!known) {
+              invalidCitation();
+              return done('rejected', { pages: [], error: 'url_no_devuelta_por_web_search' });
+            }
+            if (known.complete) return done('cached', { pages: [known] });
+            if (fetches >= WORKER_LIMITS.fetches) return done('limit', { pages: [], error: 'limite_de_lecturas_alcanzado' });
+            fetches++;
+            // /extract también gasta créditos: cuenta contra el mismo tope global.
+            if (options.takeSearch && !(await options.takeSearch().catch(() => false))) {
+              return done('budget', { pages: [], error: 'presupuesto_de_busquedas_agotado' });
+            }
+            const page = await web.extract(input.url, signal);
+            if (!page) return done('empty', { pages: [], error: 'no_se_pudo_leer_la_pagina' });
+            remember(page);
+            return done('ok', { pages: [page] });
           }
-          const pages = await web.search(input.consulta, signal);
-          searched = true;
-          for (const page of pages) { offered.set(page.url, page); remember(page); }
-          return done('ok', { pages });
+          return done('rejected', { pages: [], error: 'herramienta_desconocida' });
+        } catch (error) {
+          signal.throwIfAborted();
+          const code = error instanceof WebSearchError ? error.code : 'unavailable';
+          return done(`error:${code}`, { pages: [], error: code === 'rate_limited' ? 'busqueda_limitada' : 'busqueda_no_disponible' });
         }
-        if (tool === 'web_fetch') {
-          if (!record(input) || Object.keys(input).some((key) => key !== 'url') || typeof input.url !== 'string') {
-            return done('invalid', { pages: [], error: 'argumentos_invalidos' });
-          }
-          const known = offered.get(input.url);
-          // Sólo URLs que salieron de un web_search de este mismo worker: el modelo no elige destinos.
-          if (!known) return done('rejected', { pages: [], error: 'url_no_devuelta_por_web_search' });
-          if (known.complete) return done('cached', { pages: [known] });
-          if (fetches >= WORKER_LIMITS.fetches) return done('limit', { pages: [], error: 'limite_de_lecturas_alcanzado' });
-          fetches++;
-          // /extract también gasta créditos: cuenta contra el mismo tope global.
-          if (options.takeSearch && !(await options.takeSearch().catch(() => false))) {
-            return done('budget', { pages: [], error: 'presupuesto_de_busquedas_agotado' });
-          }
-          const page = await web.extract(input.url, signal);
-          if (!page) return done('empty', { pages: [], error: 'no_se_pudo_leer_la_pagina' });
-          remember(page);
-          return done('ok', { pages: [page] });
-        }
-        return done('rejected', { pages: [], error: 'herramienta_desconocida' });
-      } catch (error) {
-        signal.throwIfAborted();
-        const code = error instanceof WebSearchError ? error.code : 'unavailable';
-        return done(`error:${code}`, { pages: [], error: code === 'rate_limited' ? 'busqueda_limitada' : 'busqueda_no_disponible' });
-      }
+      });
     };
 
     const messages: WebMessage[] = [{ role: 'user', content: [{ text: JSON.stringify({ afirmacion: claim, fecha_actual: todayInArgentina(now()) }) }] }];

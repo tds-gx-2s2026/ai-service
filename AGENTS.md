@@ -11,7 +11,7 @@ Keep all tools read-only. The service must never publish a post or a reply.
 - Delegate JWT validation to Identity's `POST /auth/validate` before opening the SSE stream. Revalidate the session before sending the result.
 - Forward the caller's Bearer token to Post so Post can enforce visibility. Keep the caller's token and private posts out of verification workers.
 - Use the AWS SDK credential chain. In EKS, use IRSA through `ai-service-sa`. Never embed AWS credentials in code or images.
-- Never log prompts, JWTs, request bodies or response bodies.
+- Prompts and results go only to Langfuse, with emails and @usernames masked. Never log prompts, JWTs, request bodies or response bodies.
 
 ## Execution limits
 

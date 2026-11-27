@@ -45,6 +45,8 @@ jobs:
       EXPLORE_ENABLED: ${{ vars.AI_EXPLORE_ENABLED || 'false' }}
       BEDROCK_REGION: ${{ vars.BEDROCK_REGION || secrets.BEDROCK_REGION }}
       BEDROCK_CHAT_MODEL_ID: ${{ vars.BEDROCK_CHAT_MODEL_ID }}
+      OTEL_ENABLED: ${{ vars.OTEL_ENABLED || 'false' }}
+      AI_JUDGE_SAMPLE_RATE: ${{ vars.AI_JUDGE_SAMPLE_RATE || '0' }}
       VERIFY_ENABLED: ${{ vars.AI_VERIFY_ENABLED || 'false' }}
       VERIFY_DAILY_SEARCHES: ${{ vars.AI_VERIFY_DAILY_SEARCHES || '200' }}
     steps:
@@ -110,9 +112,17 @@ jobs:
           CLUSTER: ${{ secrets.EKS_CLUSTER_NAME }}
         run: aws eks update-kubeconfig --region "$AWS_REGION" --name "$CLUSTER"
       - name: Render deployment from the same commit
+        env:
+          GRAFANA_OTLP_ENDPOINT: ${{ secrets.GRAFANA_OTLP_ENDPOINT }}
+          GRAFANA_OTLP_AUTHORIZATION: ${{ secrets.GRAFANA_OTLP_AUTHORIZATION }}
+          LANGFUSE_PUBLIC_KEY: ${{ secrets.LANGFUSE_PUBLIC_KEY }}
+          LANGFUSE_SECRET_KEY: ${{ secrets.LANGFUSE_SECRET_KEY }}
+          LANGFUSE_BASE_URL: ${{ secrets.LANGFUSE_BASE_URL }}
         run: |
           set -euo pipefail
-          node scripts/render-deployment.mjs "$RUNNER_TEMP/deployment.yaml" "$RUNNER_TEMP/configmap.yaml"
+          umask 077
+          obs_secret="$RUNNER_TEMP/ai-obs-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}.yaml"
+          node scripts/render-deployment.mjs "$RUNNER_TEMP/deployment.yaml" "$RUNNER_TEMP/configmap.yaml" "$obs_secret"
           # Older reviewed base images used a renderer without ConfigMap output.
           if [ ! -f "$RUNNER_TEMP/configmap.yaml" ]; then
             cp k8s/configmap.yaml "$RUNNER_TEMP/configmap.yaml"
@@ -136,6 +146,10 @@ jobs:
       - name: Apply only service-owned resources
         run: |
           set -euo pipefail
+          obs_secret="$RUNNER_TEMP/ai-obs-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}.yaml"
+          if [ -f "$obs_secret" ] && ! kubectl apply -f "$obs_secret" >/dev/null 2>&1; then
+            echo '::error::No se pudo aplicar el Secret de observabilidad'; exit 1
+          fi
           kubectl apply -f "$RUNNER_TEMP/configmap.yaml"
           kubectl apply -f "$RUNNER_TEMP/deployment.yaml"
           kubectl apply -f k8s/service.yaml
@@ -151,6 +165,9 @@ jobs:
         run: |
           timeout 150s kubectl exec deployment/ai-service -n "$NAMESPACE" -- \
             env RUN_VERIFY_SMOKE=true node scripts/smoke-verify.mjs
+      - name: Limpiar el Secret renderizado
+        if: always()
+        run: rm -f "$RUNNER_TEMP/ai-obs-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}.yaml"
       - name: Deployment summary
         if: always()
         run: |

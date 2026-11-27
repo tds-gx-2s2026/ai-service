@@ -1,3 +1,4 @@
+import { invalidCitation, observeTool } from '../observability/assistant.js';
 import { setTimeout as delay } from 'node:timers/promises';
 import { record } from './http.js';
 import { TOOL_NAMES } from './post-tools.js';
@@ -28,15 +29,19 @@ export function unwrapJson(text: string): string {
 export function validateAnswer(text: string, evidence: Map<string, PostEvidence>): ExploreOutput | null {
   try {
     const value: unknown = JSON.parse(unwrapJson(text));
-    if (!record(value) || Object.keys(value).some((key) => !['resumen', 'citas'].includes(key)) ||
-        typeof value.resumen !== 'string' || value.resumen.length < 1 || value.resumen.length > 4000 ||
-        /\]\(/.test(value.resumen) || /\b(?:https?|ftp|file|javascript|data|mailto):|\bwww\.|\]\s*\(/i.test(value.resumen.replace(/\[post:[a-f0-9]{24}\]/gi, '')) || !Array.isArray(value.citas) ||
-        value.citas.length < 1 || value.citas.length > 20) return null;
-    const ids = value.citas;
-    if (ids.some((id) => typeof id !== 'string' || !evidence.has(id))) return null;
-    const markers = [...value.resumen.matchAll(/\[post:([^\]]+)\]/g)].map((m) => m[1]);
-    if (!markers.length || markers.some((id) => !ids.includes(id)) || ids.some((id) => !markers.includes(id))) return null;
-    return { tipo: 'explorar', resumen: value.resumen, posts: [...new Set<string>(ids)].map((id) => evidence.get(id)!), afirmaciones: [] };
+    if (!record(value)) return null;
+    const { resumen, citas } = value;
+    const ids: unknown[] = Array.isArray(citas) ? citas : [];
+    const markers = typeof resumen === 'string' ? [...resumen.matchAll(/\[post:([^\]]+)\]/g)].map(m => m[1]!) : [];
+    const external = typeof resumen === 'string' && (/\]\(/.test(resumen) || /\b(?:https?|ftp|file|javascript|data|mailto):|\bwww\.|\]\s*\(/i.test(resumen.replace(/\[post:[a-f0-9]{24}\]/gi, '')));
+    if (external || ids.length > 20 || ids.some(id => typeof id !== 'string' || !evidence.has(id) || !markers.includes(id)) ||
+        markers.some(id => !ids.includes(id))) {
+      invalidCitation();
+      return null;
+    }
+    if (Object.keys(value).some(key => !['resumen', 'citas'].includes(key)) ||
+        typeof resumen !== 'string' || !resumen.length || resumen.length > 4000 || !ids.length || !markers.length) return null;
+    return { tipo: 'explorar', resumen, posts: [...new Set(ids)].map(id => evidence.get(id as string)!), afirmaciones: [] };
   } catch { return null; }
 }
 const SAFE_MODEL_ERRORS = new Set([
@@ -70,24 +75,26 @@ export function createExplorer(model: Model, tools: PostTools, audit: Audit = ()
       signal.throwIfAborted();
       const started = Date.now();
       const safeTool = TOOL_NAMES.includes(call.name as typeof TOOL_NAMES[number]) ? call.name : 'rejected';
-      progress({ fase: 'herramienta', ...(safeTool !== 'rejected' ? { herramienta: safeTool as typeof TOOL_NAMES[number] } : {}) });
-      try {
-        const found = await bounded(tools.execute(call, authorization, signal), signal);
-        const posts: PostEvidence[] = [];
-        const known: string[] = []; // Already retrieved: tell the model by ID without resending or recounting content.
-        for (const post of found.slice(0, 20)) {
-          if (evidence.has(post.id)) { if (!known.includes(post.id)) known.push(post.id); continue; }
-          if (contextChars >= 40_000 || evidence.size >= 40) continue;
-          const kept = { ...post, content: post.content.slice(0, Math.min(2000, 40_000 - contextChars)) };
-          contextChars += kept.content.length;
-          evidence.set(kept.id, kept); posts.push(kept);
+      return observeTool(safeTool, call.input, async () => {
+        progress({ fase: 'herramienta', ...(safeTool !== 'rejected' ? { herramienta: safeTool as typeof TOOL_NAMES[number] } : {}) });
+        try {
+          const found = await bounded(tools.execute(call, authorization, signal), signal);
+          const posts: PostEvidence[] = [];
+          const known: string[] = []; // Already retrieved: tell the model by ID without resending or recounting content.
+          for (const post of found.slice(0, 20)) {
+            if (evidence.has(post.id)) { if (!known.includes(post.id)) known.push(post.id); continue; }
+            if (contextChars >= 40_000 || evidence.size >= 40) continue;
+            const kept = { ...post, content: post.content.slice(0, Math.min(2000, 40_000 - contextChars)) };
+            contextChars += kept.content.length;
+            evidence.set(kept.id, kept); posts.push(kept);
+          }
+          audit({ event: 'tool', requestId, tool: safeTool, status: 'ok', durationMs: Date.now() - started });
+          return { posts, known };
+        } catch (error) {
+          audit({ event: 'tool', requestId, tool: safeTool, status: 'error', durationMs: Date.now() - started });
+          throw error;
         }
-        audit({ event: 'tool', requestId, tool: safeTool, status: 'ok', durationMs: Date.now() - started });
-        return { posts, known };
-      } catch (error) {
-        audit({ event: 'tool', requestId, tool: safeTool, status: 'error', durationMs: Date.now() - started });
-        throw error;
-      }
+      });
     };
     const messages: Message[] = [{ role: 'user', content: [{ text: JSON.stringify({ pregunta: question, post_id: postId ?? null }) }] }];
     try {

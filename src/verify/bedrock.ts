@@ -1,4 +1,5 @@
-import { BedrockRuntimeClient, ConverseCommand, type ContentBlock, type Tool, type ToolUseBlock } from '@aws-sdk/client-bedrock-runtime';
+import { converse, type Usage } from '../observability/bedrock.js';
+import { BedrockRuntimeClient, type ContentBlock, type Tool, type ToolUseBlock } from '@aws-sdk/client-bedrock-runtime';
 import { record } from '../explore/http.js';
 import type { VerifyModel, WebContent, WebMessage } from './types.js';
 
@@ -52,45 +53,27 @@ Respondé SÓLO con JSON sin markdown: {"afirmaciones":["..."]}. Si no hay ningu
 /** Una llamada sin herramientas: el extractor no tiene red ni puede actuar. */
 export function createClaimExtractor(region: string, modelId: string,
   client = new BedrockRuntimeClient({ region, maxAttempts: 1 }),
-  metrics: (usage: { inputTokens: number; outputTokens: number; latencyMs: number; promptVersion: string }) => void = () => {}) {
+  metrics: Usage = () => {}) {
   return async (input: string, signal: AbortSignal): Promise<string> => {
-    const started = Date.now();
-    const requestSignal = AbortSignal.any([signal, AbortSignal.timeout(15_000)]);
-    let result;
-    try {
-      result = await client.send(new ConverseCommand({
-        modelId, system: [{ text: EXTRACTOR_PROMPT }],
-        messages: [{ role: 'user', content: [{ text: input }] }],
-        inferenceConfig: { maxTokens: 600 },
-      }), { abortSignal: requestSignal });
-    } catch (error) {
-      if (requestSignal.aborted && !signal.aborted) throw new DOMException('Model deadline', 'TimeoutError');
-      throw error;
-    }
-    metrics({ inputTokens: result.usage?.inputTokens ?? 0, outputTokens: result.usage?.outputTokens ?? 0, latencyMs: Date.now() - started, promptVersion: EXTRACTOR_PROMPT_VERSION });
+    const result = await converse(client, {
+      modelId, system: [{ text: EXTRACTOR_PROMPT }],
+      messages: [{ role: 'user', content: [{ text: input }] }],
+      inferenceConfig: { maxTokens: 600 },
+    }, signal, 'verificar', EXTRACTOR_PROMPT_VERSION, metrics);
     return (result.output?.message?.content ?? []).flatMap((block) => typeof block.text === 'string' ? [block.text] : []).join('').slice(0, 8000);
   };
 }
 
 export function createVerifyBedrockModel(region: string, modelId: string,
   client = new BedrockRuntimeClient({ region, maxAttempts: 1 }),
-  metrics: (usage: { inputTokens: number; outputTokens: number; latencyMs: number; promptVersion: string }) => void = () => {}): VerifyModel {
+  metrics: Usage = () => {}): VerifyModel {
   return {
     async converse(messages, signal) {
-      const started = Date.now();
-      const requestSignal = AbortSignal.any([signal, AbortSignal.timeout(15_000)]);
-      let result;
-      try {
-        result = await client.send(new ConverseCommand({
-          modelId, system: [{ text: SYSTEM_PROMPT }], messages: toBedrock(messages),
-          // Haiku 5.5 rechaza temperature/top_p/top_k distintos del default: no se envían.
-          toolConfig: { tools: TOOLS }, inferenceConfig: { maxTokens: 1200 },
-        }), { abortSignal: requestSignal });
-      } catch (error) {
-        if (requestSignal.aborted && !signal.aborted) throw new DOMException('Model deadline', 'TimeoutError');
-        throw error;
-      }
-      metrics({ inputTokens: result.usage?.inputTokens ?? 0, outputTokens: result.usage?.outputTokens ?? 0, latencyMs: Date.now() - started, promptVersion: PROMPT_VERSION });
+      const result = await converse(client, {
+        modelId, system: [{ text: SYSTEM_PROMPT }], messages: toBedrock(messages),
+        // Haiku 5.5 rechaza temperature/top_p/top_k distintos del default: no se envían.
+        toolConfig: { tools: TOOLS }, inferenceConfig: { maxTokens: 1200 },
+      }, signal, 'verificar', PROMPT_VERSION, metrics);
       return { content: fromBedrock(result.output?.message?.content ?? []) };
     },
   };

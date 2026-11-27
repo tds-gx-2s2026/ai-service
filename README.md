@@ -59,6 +59,22 @@ Vitest exige al menos 85 % en sentencias, ramas, funciones y líneas de `src/`. 
 | `TAVILY_API_KEY` | Sin valor | Obligatoria para Verificar. En Kubernetes viene del Secret `ai-service-tavily`, clave `api-key`. |
 | `VERIFY_DAILY_SEARCHES` | `200` | Tope diario de búsquedas y lecturas web entre todos los usuarios, en memoria del proceso. En Actions se configura con `AI_VERIFY_DAILY_SEARCHES`. |
 
+## Observabilidad
+
+Con `OTEL_ENABLED=true`, Grafana recibe trazas en Tempo, logs JSON en Loki y métricas de HTTP, consultas, modelo, herramientas, veredictos, citas y scores. En **Grafana → Explore**, filtrá Tempo por `resource.service.name = "ai-service"`. El `trace_id` del log de finalización permite abrir el mismo recorrido en Tempo y en **Langfuse → Tracing**. Allí se ven las generaciones, los tokens, el costo según el modelo, las herramientas y los scores. Sólo Langfuse recibe prompts y resultados enmascarados. [Métricas, etiquetas y ejemplo de traza](docs/observabilidad.md).
+
+| Variable del pod | Valor por defecto y uso |
+| --- | --- |
+| `OTEL_ENABLED` | `false`. Sólo el literal `true` inicia el SDK. |
+| `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_AUTHORIZATION` | Con OTEL activo son obligatorias la base HTTPS de Grafana y su autorización Basic. |
+| `OTEL_TRACES_SAMPLER_ARG` | `1`. Probabilidad 0–1 para nuevas raíces. Se respeta la decisión del Gateway. |
+| `OTEL_DEPLOYMENT_ENVIRONMENT`, `APP_VERSION` | `production` y la versión del servicio (SHA en EKS). |
+| `BEDROCK_CHAT_MODEL_NAME` | `anthropic.claude-haiku-5-5`. Identificador base para métricas y costo. La invocación usa `BEDROCK_CHAT_MODEL_ID`. |
+| `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, `LANGFUSE_BASE_URL` | Las tres vacías apagan Langfuse. Para activarlo hacen falta ambas claves, base HTTPS y OTEL activo. |
+| `AI_JUDGE_SAMPLE_RATE` | `0`. Fracción 0–1 de resultados con contenido que evalúa el juez. Para el 10 %, usar `0.1`. |
+
+Actions lee las variables `OTEL_ENABLED` y `AI_JUDGE_SAMPLE_RATE`. Los secrets `GRAFANA_OTLP_ENDPOINT`, `GRAFANA_OTLP_AUTHORIZATION` y los tres `LANGFUSE_*` se renderizan en el Secret opcional `ai-service-observability`. Cambios en el Secret o ConfigMap actualizan el hash del pod. Una configuración inválida impide el arranque con un error que omite los valores.
+
 ## Imagen, despliegue y rollback
 
 La imagen usa Node 24 Alpine y corre como usuario `node`. En EKS, el pod accede a Bedrock por IRSA con `ai-service-sa`.
