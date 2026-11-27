@@ -44,18 +44,90 @@ describe('private assistant SSE endpoint', () => {
     expect(stream).not.toContain('event: resultado');
     expect(stream).not.toContain('event: fin');
   });
-  it('cancels in-flight generation with a terminal draining event', async () => {
+  it('lets in-flight streams finish during drain and aborts remaining ones only after grace expires', async () => {
+    const api = endpoint();
+    let started!: () => void;
+    let finish!: (value: typeof result) => void;
+    const running = new Promise<void>((resolve) => { started = resolve; });
+    api.explore.mockImplementation((_q, _p, _a, signal: AbortSignal) => new Promise((resolve, reject) => {
+      finish = resolve;
+      signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+      started();
+    }));
+    const { url, server, drain } = await start(api);
+    const response = await send(url, '{"pregunta":"hola"}');
+    await running;
+    const shuttingDown = shutdown(server, drain, 500);
+    // drain() alone only sets ready = false without aborting the active stream.
+    expect(api.explore.mock.calls[0]![3].aborted).toBe(false);
+    finish({ ...result, resumen: 'Completado en gracia' });
+    const stream = await response.text();
+    await shuttingDown;
+    expect(stream).toContain('event: resultado');
+    expect(stream).toContain('Completado en gracia');
+    expect(stream).toContain('event: fin');
+  });
+  it('cancels still-running streams with a terminal draining event once grace expires', async () => {
+    const api = endpoint();
+    let started!: () => void;
+    let exploreSignal!: AbortSignal;
+    const running = new Promise<void>((resolve) => { started = resolve; });
+    api.explore.mockImplementation((_q, _p, _a, signal: AbortSignal) => new Promise((_, reject) => {
+      exploreSignal = signal;
+      signal.addEventListener('abort', () => reject(signal.reason), { once: true }); started();
+    }));
+    const { url, server, drain } = await start(api);
+    const response = await send(url, '{"pregunta":"hola"}');
+    await running;
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const shuttingDown = shutdown(server, drain, 1_000);
+    await vi.advanceTimersByTimeAsync(999);
+    expect(exploreSignal.aborted).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(exploreSignal.aborted).toBe(true);
+    vi.useRealTimers();
+    const stream = await response.text();
+    await shuttingDown;
+    expect(stream).toContain('draining'); expect(stream).toContain('event: error');
+    expect(stream).not.toContain('event: resultado');
+  });
+  it('emits draining error through real createExplorer when grace expires during model call', async () => {
+    let modelStarted!: () => void;
+    let modelSignal!: AbortSignal;
+    const waiting = new Promise<void>((resolve) => { modelStarted = resolve; });
+    const explore = createExplorer(
+      { converse: (_m, signal) => new Promise((_, reject) => {
+        modelSignal = signal;
+        modelStarted();
+        signal.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')), { once: true });
+      }) },
+      { execute: vi.fn().mockResolvedValue([]) },
+    );
+    const api = { authenticate: vi.fn().mockResolvedValue('trusted-user'), explore };
+    const { url, server, drain } = await start(api);
+    const response = await send(url, '{"pregunta":"hola"}');
+    await waiting;
+    const shuttingDown = shutdown(server, drain, 50);
+    expect(modelSignal.aborted).toBe(false);
+    const stream = await response.text();
+    await shuttingDown;
+    expect(stream).toContain('event: error');
+    expect(stream).toContain('draining');
+    expect(stream).not.toContain('event: resultado');
+  });
+  it('emits draining error and closes even if explore ignores abort after grace expires', async () => {
     const api = endpoint();
     let started!: () => void;
     const running = new Promise<void>((resolve) => { started = resolve; });
-    api.explore.mockImplementation((_q, _p, _a, signal: AbortSignal) => new Promise((_, reject) => {
-      signal.addEventListener('abort', () => reject(signal.reason), { once: true }); started();
-    }));
-    const { url, drain } = await start(api);
+    api.explore.mockImplementation(() => new Promise(() => { started(); }));
+    const { url, server, drain } = await start(api);
     const response = await send(url, '{"pregunta":"hola"}');
-    await running; drain();
+    await running;
+    const shuttingDown = shutdown(server, drain, 20);
     const stream = await response.text();
-    expect(stream).toContain('draining'); expect(stream).toContain('event: error');
+    await shuttingDown;
+    expect(stream).toContain('event: error');
+    expect(stream).toContain('draining');
     expect(stream).not.toContain('event: resultado');
   });
   it('rejects unauthenticated/Identity unavailable before SSE/model access', async () => {

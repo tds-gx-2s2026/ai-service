@@ -44,8 +44,11 @@ contadores de tokens del modelo sin su contenido.
 - `GET /ready`: proceso listo; 503 durante el drenaje.
 - `HEAD` sobre probes también funciona. `POST /ai/assistant` sólo existe al habilitar
   el agente. Es privado: la ruta pública del Gateway sigue pendiente.
-- SIGTERM/SIGINT dejan de aceptar conexiones y dan hasta 10 segundos a las
-  conexiones activas, dentro de los 20 segundos de terminación del pod.
+- `SIGTERM`/`SIGINT` llaman a `drain()` (`/ready` pasa a 503 `draining` y nuevas
+  consultas reciben 503), dejan de aceptar conexiones y dan hasta 10 segundos a los
+  streams activos para terminar normalmente (dentro de los 20 segundos de
+  terminación del pod); recién al vencer esa gracia se abortan las consultas que
+  sigan abiertas emitiendo `event: error` (`draining`) antes de cerrar las conexiones.
 
 ## Imagen
 
@@ -56,7 +59,9 @@ docker run --rm --read-only --cap-drop ALL -p 3000:3000 ai-service:local
 
 El runtime corre como usuario 1000 sin paquetes de desarrollo ni credenciales
 AWS embebidas. En EKS el pod siempre corre con `ai-service-sa` (IRSA dedicado al
-perfil Haiku); las credenciales son temporales y las entrega el token montado.
+perfil Haiku) y `automountServiceAccountToken: false`: el webhook de IRSA monta su
+propio token OIDC proyectado (`aws-iam-token`) que el SDK canjea en STS por credenciales temporales, sin exponer el
+token de la API de Kubernetes.
 
 Las pruebas del agente y sus límites están descriptas en [Explorar](docs/explorar.md).
 El contenedor y la matriz Node 20.19/24 se verifican en CI.
