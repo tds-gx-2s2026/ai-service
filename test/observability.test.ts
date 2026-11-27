@@ -17,7 +17,7 @@ import { createPostTools } from '../src/explore/post-tools.js';
 import { type ExploreEndpoint } from '../src/explore/endpoint.js';
 import { createClaimExtractor, createVerifyBedrockModel } from '../src/verify/bedrock.js';
 import { createVerifier } from '../src/verify/orchestrator.js';
-import { createVerifyWorker } from '../src/verify/worker.js';
+import { createVerifyWorker, validateVerdict } from '../src/verify/worker.js';
 import { createTavilySearch } from '../src/verify/web-search.js';
 import { createJudge, createScores } from '../src/observability/scores.js';
 import { createLogger } from '../src/observability/logger.js';
@@ -382,4 +382,32 @@ describe('scores sobre resultados entregados', () => {
     expect(fetchScore).toHaveBeenCalledOnce();
     expect(stdout.map(s => JSON.parse(s).msg)).toContain('Falló el score de Langfuse');
   });
+
+  it('el flush del cierre espera como máximo 1 s a un score colgado', async () => {
+    const { config, telemetry, logger } = start();
+    const cutoff = new AbortController(), timeout = AbortSignal.timeout.bind(AbortSignal);
+    vi.spyOn(AbortSignal, 'timeout').mockImplementation(ms => ms === 3000 ? cutoff.signal : timeout(ms));
+    const fetchScore = vi.fn().mockReturnValue(new Promise(() => {}));
+    const scores = createScores(config.telemetry!.langfuse!, 0, vi.fn(), telemetry.assistant.metrics, logger, fetchScore);
+    const req = request(config, telemetry, { ...blank(), completed: scores.completed }, { pregunta: question });
+    expect(await req.finished).toContain('event: fin');
+    scores.drain();
+    const started = performance.now();
+    await scores.flush();
+    expect(performance.now() - started).toBeLessThan(2000);
+    expect(fetchScore).toHaveBeenCalledOnce();
+    cutoff.abort();
+  });
+
+  it.each(['Mirá www.ejemplo.test', 'Ver [la nota](ftp://ejemplo.test)', 'Escribí a mailto:alguien'])(
+    'Verificar marca como cita inválida un link en la explicación: %s', async explicacion => {
+      const { telemetry } = start();
+      const completed = vi.fn();
+      const verdict = JSON.stringify({ veredicto: 'sin_evidencia', explicacion, fuentes: [] });
+      await observeAssistant(telemetry.assistant, 'verificar', question, signal, async () => {
+        expect(validateVerdict(verdict, 'afirmación', new Map())).toBeNull();
+        return { tipo: 'verificar', resumen: null, posts: [], afirmaciones: [] };
+      }, completed);
+      expect(completed).toHaveBeenCalledWith(question, expect.anything(), false);
+    });
 });

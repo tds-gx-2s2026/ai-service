@@ -49,6 +49,8 @@ const UNSAFE_PROSE = [
   /\b[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}\b/i,
   /(?:\+?\d{1,4}[\s-]?)?\(?\d{2,4}\)?[\s-]\d{3,4}[\s-]\d{4}\b/,
 ];
+/** Un destino o link en la explicación es una cita fuera de `fuentes` (mismo criterio que Explorar). */
+const LINK = /\b(?:https?|ftp|file|javascript|data|mailto):|\bwww\.|\]\s*\(/i;
 const NEEDS_SOURCES: ReadonlySet<Veredicto> = new Set(['verdadero', 'falso', 'enganoso']);
 
 /** Normaliza para comparar citas: minúsculas, sin marcas de markdown, comillas unificadas y espacios colapsados. */
@@ -87,7 +89,7 @@ export function validateVerdict(text: string, claim: string, read: Map<string, R
   if (typeof veredicto !== 'string' || !(VEREDICTOS as readonly string[]).includes(veredicto)) return null;
   if (typeof explicacion !== 'string' || !explicacion.trim() || explicacion.length > WORKER_LIMITS.explicacionMax ||
       UNSAFE_PROSE.some((pattern) => pattern.test(explicacion))) {
-    if (typeof explicacion === 'string' && /\bhttps?:\/\//i.test(explicacion)) invalidCitation();
+    if (typeof explicacion === 'string' && LINK.test(explicacion)) invalidCitation();
     return null;
   }
   if (NEEDS_SOURCES.has(veredicto as Veredicto) && fuentes.length === 0) return null;
