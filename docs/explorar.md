@@ -6,10 +6,11 @@ Implementa el modo de exploración de la propuesta IA v2. No verifica hechos
 externos, no usa herramientas web, no publica y no implementa notas/caché de #285.
 
 Endpoint **privado** del servicio: `POST /ai/assistant`, body
-`{ "pregunta": "¿Qué se publicó sobre IA?", "post_id": "opcional, ObjectId" }`.
-El destino público previsto sigue siendo `/api/ai/assistant` vía Gateway; esta
-entrega no agrega esa ruta porque todavía faltan sus cuotas diarias y su
-integración SSE. Nunca publicar el puerto del pod como atajo.
+`{ "pregunta": "¿Qué se publicó sobre IA?" }`. El campo opcional `post_id` acepta un ObjectId de 24 dígitos hexadecimales.
+El Gateway publica `POST /api/ai/assistant`, aplica en Redis la cuota de 20 consultas
+por usuario y día y reenvía los eventos SSE. En producción, un POST sin token a
+`https://tds-group-2.tds-linar.udesa.edu.ar/api/ai/assistant` responde 401.
+Nunca publicar el puerto del pod como atajo.
 
 ## Límites confirmados por Fran el 23/11/2026
 
@@ -46,7 +47,7 @@ Todas las llamadas son GET, con destinos fijos y redirects prohibidos:
 
 | Tool | Destino de Post | Estado de dependencia |
 |---|---|---|
-| buscar_posts_semanticos | `/posts/semantic-search?q=&days=&limit=` | #281 pendiente |
+| buscar_posts_semanticos | `/posts/semantic-search?q=&days=&limit=` | Deshabilitada en producción por `POST_SEMANTIC_SEARCH_ENABLED` |
 | buscar_posts_texto | `/posts/search?q=` | Contrato existente |
 | obtener_respuestas | `/posts/:id/replies` | Contrato existente |
 
@@ -56,7 +57,7 @@ si fuera semántica. Si tampoco recupera evidencia no genera un resumen.
 
 Los listados se leen como `{items:[{id,content,createdAt,...}],...}`. El adaptador
 sólo conserva esos tres campos, limita bytes de respuesta y rechaza evidencia
-malformada. El contrato de #281 debe confirmar ese shape antes de integración.
+malformada.
 `post_id` se entrega al modelo como contexto para la tool de respuestas; no
 implica lectura del post original ni habilita el modo Verificar.
 
@@ -104,7 +105,7 @@ SSE cada 10 s. Sin buffering/caché. Si falla después de enviar headers emite
 `event: error` con código saneado y termina; un 200 de apertura no significa éxito
 funcional: el consumidor debe esperar `resultado` o `error`.
 
-## Activación y despliegue pendiente
+## Activación y despliegue
 
 Por defecto `EXPLORE_ENABLED=false`. Para habilitar en desarrollo:
 
@@ -122,14 +123,9 @@ npm start
 El config valida orígenes sin paths/credenciales/query y exige un application
 inference profile ARN (`BEDROCK_REGION` toma `AWS_REGION` como respaldo si no está
 definida). No guarda ni imprime el JWT. El Deployment corre con
-`ai-service-sa` (IRSA, `automountServiceAccountToken: false`) y el flag sigue apagado: **no habilitar producción hasta
-que el smoke desde el pod pase y el Gateway tenga sus cuotas**. No se crean
-recursos cloud en esta entrega.
-
-Pendiente para cerrar #284: revisión/merge de la base y agente; #281 productivo;
-rol/ServiceAccount Haiku y configuración runtime; allowlist Gateway + SSE + límites
-20 consultas/usuario/día y 10 verificaciones; invocación real, evals y evidencia
-desplegada. #294 agrega trazas Langfuse/OTEL, scores/costo y acceso del tutor.
+`ai-service-sa` (IRSA, `automountServiceAccountToken: false`). Al 27/11/2026,
+Actions tiene `AI_DEPLOY_ENABLED=true`, `AI_EXPLORE_ENABLED=true` y el perfil Haiku
+configurado en `us-east-2`. La pantalla Explorar se integró en la app ese día. [PR mobile #65](https://github.com/tds-gx-2s2026/udesa-x-mobile/pull/65).
 
 Logs actuales: request_id generado, tool de allowlist, resultado y duración; uso
 de tokens/latencia/prompt version del modelo; errores no recuperables del modelo
@@ -166,9 +162,10 @@ Para repetir después de habilitar permisos, compilar y ejecutar explícitamente
 RUN_BEDROCK_SMOKE=true AWS_PROFILE=tds-group-2 node scripts/smoke-bedrock.mjs
 ```
 
-Requiere `BEDROCK_CHAT_MODEL_ID` (ARN del perfil) y `BEDROCK_REGION`; puede generar
-un costo pequeño de inferencia. No corre en CI. El script sale con error si no
-obtiene resumen con cita válida, e imprime sólo métricas/estado, sin contenido.
+Requiere `BEDROCK_CHAT_MODEL_ID` (ARN del perfil) y usa `us-east-2` si falta
+`BEDROCK_REGION`. La prueba puede generar un costo de inferencia. No corre en CI.
+El script sale con error si no obtiene un resumen con cita válida. Imprime las métricas
+y el estado de la prueba. Si falla el modelo, incluye el mensaje de error del SDK.
 
 
 ## Correcciones de revisión — 2026-11-24
