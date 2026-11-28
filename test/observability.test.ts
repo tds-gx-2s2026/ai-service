@@ -268,6 +268,20 @@ describe('contrato de observabilidad', () => {
     expect(points).toEqual(expect.arrayContaining([expect.objectContaining({ attributes: { name: 'fidelidad', outcome: 'error' }, value: 2 })]));
   });
 
+  it('acepta un motivo más largo que lo pedido, con razonamiento previo, y manda los primeros 200 caracteres', async () => {
+    const { config, telemetry, logger } = start();
+    const client = modelClient();
+    const motivo = 'El post respalda la primera afirmación. '.repeat(6).trim();
+    expect(motivo.length).toBeGreaterThan(200);
+    vi.spyOn(client, 'send').mockResolvedValue({ output: { message: { content: [{ reasoningContent: { reasoningText: { text: 'pienso' } } }, { text: JSON.stringify({ puntaje: 4, motivo }) }] } }, usage: { inputTokens: 7, outputTokens: 3 } } as never);
+    const fetchScore = vi.fn().mockImplementation(() => json({}));
+    const scores = createScores(config.telemetry!.langfuse!, 1, createJudge('us-east-2', 'profile', client), telemetry.assistant.metrics, logger, fetchScore);
+    await observeAssistant(telemetry.assistant, 'explorar', question, signal, async () => result, scores.completed);
+    await scores.flush();
+    const sent = fetchScore.mock.calls.map(([, init]) => JSON.parse((init as RequestInit).body as string));
+    expect(sent.find(s => s.name === 'fidelidad')).toMatchObject({ value: 4, comment: motivo.slice(0, 200) });
+  });
+
   it('entrega fin antes de esperar al juez y el drain aborta su señal', async () => {
     const { config, telemetry, logger } = start();
     const fetchScore = vi.fn().mockImplementation(() => json({}));
