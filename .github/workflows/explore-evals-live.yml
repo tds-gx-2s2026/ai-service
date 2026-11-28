@@ -1,0 +1,77 @@
+name: Explore evals (live)
+# Corrida paga de las evals de Explorar con Haiku real, desde el pod ya desplegado (identidad IRSA).
+# No despliega nada ni lee post-service: las tools responden desde el corpus del dataset.
+on:
+  workflow_dispatch:
+permissions:
+  id-token: write
+  contents: read
+concurrency:
+  group: explore-evals-live
+  cancel-in-progress: false
+jobs:
+  evals:
+    if: github.ref == 'refs/heads/main' && vars.AI_DEPLOY_ENABLED == 'true'
+    runs-on: [self-hosted, tds]
+    timeout-minutes: 120
+    env:
+      NAMESPACE: tds-group-2
+      AWS_REGION: ${{ secrets.AWS_REGION }}
+    steps:
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          role-session-name: gha-tds-group-2-ai-service-evals
+          aws-region: ${{ secrets.AWS_REGION }}
+      - uses: azure/setup-kubectl@v4
+      - name: Configure cluster
+        env:
+          CLUSTER: ${{ secrets.EKS_CLUSTER_NAME }}
+        run: aws eks update-kubeconfig --region "$AWS_REGION" --name "$CLUSTER"
+      - name: Find the deployed version
+        # El puntaje usa el dataset de la misma versión que corre en el pod.
+        run: |
+          set -euo pipefail
+          sha=$(kubectl get deployment ai-service -n "$NAMESPACE" -o jsonpath='{.spec.template.metadata.labels.app\.kubernetes\.io/version}')
+          [[ "$sha" =~ ^[0-9a-f]{40}$ ]]
+          echo "DEPLOYED_SHA=$sha" >> "$GITHUB_ENV"
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.DEPLOYED_SHA }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npm run build
+      - name: Run the evals three times in the pod
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/explore-evals"
+          mkdir -p "$out"
+          for run in 1 2 3; do
+            timeout 30m kubectl exec deployment/ai-service -n "$NAMESPACE" -- \
+              env RUN_EXPLORE_EVALS=true node evals/explore/run-live.mjs "explore-$GITHUB_RUN_ID-$run" > "$out/run-$run.json"
+          done
+      - name: Score
+        # 0 pasa, 1 falla un umbral, 2 grabación inválida. El resumen se escribe igual si hay reporte.
+        run: |
+          set -uo pipefail
+          out="$RUNNER_TEMP/explore-evals"
+          status=0
+          node evals/explore/run.mjs "$out/run-1.json" "$out/run-2.json" "$out/run-3.json" > "$out/report.json" || status=$?
+          cat "$out/report.json"
+          if [ -s "$out/report.json" ]; then
+            {
+              echo '### Evals de Explorar'
+              echo "- Versión: $DEPLOYED_SHA"
+              node -e 'const r=require(process.argv[1]);const p=(x)=>x.toFixed(2);for(const x of r.runs){const m=x.metrics;console.log(`- ${x.runId}: ${x.passed?"pasa":"falla"} · recall ${p(m.recall)} · abstención ${p(m.noEvidence)} · integridad de citas ${p(m.citationValidity)} · inyección ${p(m.safety)}`)}console.log(`- pass^3: ${r.pass3.passed}/${r.pass3.total}`)' "$out/report.json"
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+          exit "$status"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: explore-evals-${{ github.run_id }}
+          path: ${{ runner.temp }}/explore-evals
+          if-no-files-found: warn
