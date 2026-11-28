@@ -229,6 +229,22 @@ describe('verify mode routing', () => {
     expect(remember).toHaveBeenCalledWith('trusted-user', POST, falsoResult.afirmaciones);
     expect(remember.mock.invocationCallOrder[0]).toBeGreaterThan(api.authenticate.mock.invocationCallOrder[1]!);
   });
+  it('keeps verificacion_id out of the result handed to observability and completed', async () => {
+    const remember = vi.fn().mockReturnValue('11111111-2222-4333-8444-555555555555');
+    const completed = vi.fn();
+    const api = { ...endpoint(), verify: vi.fn().mockImplementation(async () => makeFalso()), notes: { remember }, completed };
+    const counter = { add: vi.fn() };
+    const histogram = { record: vi.fn() };
+    const metrics = { verdicts: counter, invalid: counter, requests: counter, http: counter, duration: histogram, httpDuration: histogram, toolsPerRequest: histogram };
+    const telemetry = { assistant: { model: 'm', capture: false, metrics }, logger: { write: vi.fn() } };
+    const app = createApp({ port: 3000, version: 'test' }, api, telemetry as never); active.push(app);
+    app.server.listen(0, '127.0.0.1'); await once(app.server, 'listening');
+    const url = `http://127.0.0.1:${(app.server.address() as AddressInfo).port}`;
+    const stream = await (await send(url, JSON.stringify({ pregunta: '¿Es verdad?', modo: 'verificar', post_id: POST }))).text();
+    expect(stream).toContain('"verificacion_id":"11111111-2222-4333-8444-555555555555"');
+    expect(completed).toHaveBeenCalledTimes(1);
+    expect(completed.mock.calls[0]![1]).not.toHaveProperty('verificacion_id');
+  });
   it('omits verificacion_id without post_id, when remember declines, when the post was not read, and when notes are off', async () => {
     const remember = vi.fn().mockReturnValue(undefined);
     let api: ExploreEndpoint & { verify: ReturnType<typeof vi.fn> } = { ...endpoint(), verify: vi.fn().mockImplementation(async () => makeFalso()), notes: { remember } };

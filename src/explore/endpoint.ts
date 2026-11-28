@@ -90,11 +90,13 @@ export async function handleExplore(req: IncomingMessage, res: ServerResponse, e
       const currentSubject = await bounded(endpoint.authenticate(req.headers.authorization, signal), signal);
       signal.throwIfAborted();
       if (currentSubject !== subject) throw new ServiceError(401, 'invalid_token');
+      let verificacionId: string | undefined;
       if (result.tipo === 'verificar' && input.postId && endpoint.notes && result.posts.some((p) => p.id === input.postId)) {
         const id = endpoint.notes.remember(subject, input.postId, result.afirmaciones);
-        if (id) result.verificacion_id = id;
+        if (id) verificacionId = id;
       }
-      emit('resultado', result);
+      // The id travels only in the emitted event: observability and completed see the original result.
+      emit('resultado', verificacionId ? { ...result, verificacion_id: verificacionId } : result);
       emit('fin', {});
       res.end();
       return result;
