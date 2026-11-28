@@ -26,7 +26,7 @@ jobs:
       - run: npm run lint
       - run: npm run build
       - run: npm run test:coverage
-      - run: node --test evals/explore/score.test.mjs
+      - run: node --test evals/explore/score.test.mjs evals/explore/run-live.test.mjs
       - name: Tests del script del badge
         if: matrix.node == '24'
         run: .github/scripts/coverage-badge.test.sh

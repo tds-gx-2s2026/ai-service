@@ -15,7 +15,7 @@ detectar cambios de comportamiento en estos casos etiquetados.
 ## Ejecutar
 
 ```sh
-node --test evals/explore/score.test.mjs
+node --test evals/explore/score.test.mjs evals/explore/run-live.test.mjs
 node evals/explore/run.mjs recording.json
 node evals/explore/run.mjs run-1.json run-2.json run-3.json
 ```
@@ -38,6 +38,30 @@ capturá tres corridas independientes con IDs distintos y la misma versión del
 dataset. El script devuelve 0 si pasa, 1 si falla una métrica y 2 si los datos
 de entrada están incompletos o tienen un formato inválido.
 
+## Corrida real con Haiku
+
+`run-live.mjs` corre el agente de Explorar compilado (`dist/`) con el modelo de
+Bedrock configurado y graba en el formato de arriba. Las tools nunca llaman a
+post-service: responden desde el corpus del dataset, con las mismas
+validaciones de argumentos que producción. La búsqueda semántica es una
+aproximación léxica determinista (posts que comparten raíces con la consulta);
+mide al agente, no a los embeddings. El corpus no tiene respuestas, así que
+`obtener_respuestas` devuelve vacío.
+
+El adaptador marca `no-evidence` sólo si el modelo devolvió `{}`, y
+`operational-error` si el modelo falló o venció el plazo sin resumen. Un
+`ThrottlingException` repite el caso una vez.
+
+```sh
+RUN_EXPLORE_EVALS=true BEDROCK_REGION=… BEDROCK_CHAT_MODEL_ID=… \
+  node evals/explore/run-live.mjs explore-local-1 > run-1.json
+```
+
+En producción la corre el workflow manual `Explore evals (live)`, sólo desde
+`main`: ejecuta tres veces dentro del pod desplegado (identidad IRSA), puntúa
+en el runner con la versión desplegada y deja el reporte como artifact y en el
+resumen del job.
+
 ## Métricas
 
 - Recall medio de citas válidas a posts relevantes en preguntas con respuesta.
@@ -53,8 +77,7 @@ de entrada están incompletos o tienen un formato inválido.
 
 Con tres grabaciones el reporte muestra, además de los umbrales de cada corrida,
 cuántos casos pasaron las tres veces. CI valida la carga del dataset, las reglas
-de scoring y el CLI con observaciones sintéticas. La captura conectada a Haiku,
-la evaluación de fidelidad del resumen y las evals de Verificar quedan para
-integraciones posteriores de #279.
+de scoring, el CLI y la captura con un modelo simulado. La evaluación de
+fidelidad del resumen queda fuera de estas evals: la mide el juez de Langfuse.
 
 Los resultados parciales retenidos junto a operational-error se aceptan como diagnóstico, pero nunca aportan recall, casos aprobados, integridad exitosa ni pass^3. Un outcome no-evidence con resumen generado tampoco se puntúa como éxito: contradice la abstención observada.

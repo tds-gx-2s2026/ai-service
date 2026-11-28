@@ -4,7 +4,10 @@ node_modules
 coverage
 dist
 .env*
-spikes
+spikes/*
+!spikes/embeddings
+spikes/embeddings/*
+!spikes/embeddings/data
 test
 infra
 k8s
