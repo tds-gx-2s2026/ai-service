@@ -2,7 +2,7 @@
 
 Primera entrega (MVP) del modo Verificar de la Propuesta IA v2. Decisiones en
 [ADR 0014](https://github.com/tds-gx-2s2026/udesa-x/blob/main/docs/adr/0014-verificar-con-modo-explicito-y-workers-aislados.md).
-Fuera de alcance: resumen, caché de verificaciones (`claim_checks`) y notas de contexto.
+Fuera de alcance: resumen y caché de verificaciones (`claim_checks`).
 
 ## Contrato
 
@@ -30,7 +30,8 @@ El stream SSE emite `progreso` (`buscando`, `pensando`, `verificando`, `finaliza
     "explicacion": "texto plano, sin URLs, dominios, mails ni teléfonos",
     "fuentes": [{ "url": "https://…", "titulo": "…", "cita": "fragmento textual de la página" }]
   }],
-  "aviso": "opcional"
+  "aviso": "opcional",
+  "verificacion_id": "opcional"
 }
 ```
 
@@ -38,6 +39,8 @@ El stream SSE emite `progreso` (`buscando`, `pensando`, `verificando`, `finaliza
 veces, o la web no estuvo disponible (tope agotado o Tavily caído). Hay `aviso` cuando alguna o todas
 las afirmaciones quedan sin verificar, cuando el post es de una cuenta protegida, no existe, no tiene
 afirmaciones verificables o se agotó el tope diario.
+
+`verificacion_id` (UUID) aparece sólo con `post_id`, `NOTES_ENABLED=true` y al menos un veredicto `falso`/`enganoso`; sirve para pedir una nota de contexto (ver [Notas](notas.md)) durante 30 minutos, sólo con el mismo usuario.
 
 ## Flujo y aislamiento (regla de dos)
 
@@ -90,4 +93,4 @@ de activar `AI_VERIFY_ENABLED`. Detalle en [`evals/verify/README.md`](../evals/v
 
 ## Pendiente
 
-Caché de verificaciones, notas de contexto, observabilidad en Langfuse, y la app (#286).
+Caché de verificaciones, observabilidad en Langfuse, y la app (#286).

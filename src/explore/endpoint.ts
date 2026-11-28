@@ -1,6 +1,7 @@
 import { observeAssistant, type Completed, type AssistantOptions, type Result } from '../observability/assistant.js';
 import { randomUUID } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import type { VerificationStore } from '../notes/verification-store.js';
 import type { createVerifier } from '../verify/orchestrator.js';
 import { bounded, type createExplorer } from './agent.js';
 import { record } from './http.js';
@@ -12,6 +13,8 @@ export interface ExploreEndpoint {
   explore: ReturnType<typeof createExplorer>;
   /** Modo Verificar (#285). Sin él, `modo: "verificar"` responde 404 antes de abrir el stream. */
   verify?: ReturnType<typeof createVerifier>;
+  /** Notas de contexto (#285): recuerda las afirmaciones falsas de un post verificado. */
+  notes?: Pick<VerificationStore, 'remember'>;
 }
 export type Mode = 'explorar' | 'verificar';
 async function body(req: IncomingMessage, signal: AbortSignal): Promise<unknown> {
@@ -87,6 +90,10 @@ export async function handleExplore(req: IncomingMessage, res: ServerResponse, e
       const currentSubject = await bounded(endpoint.authenticate(req.headers.authorization, signal), signal);
       signal.throwIfAborted();
       if (currentSubject !== subject) throw new ServiceError(401, 'invalid_token');
+      if (result.tipo === 'verificar' && input.postId && endpoint.notes && result.posts.some((p) => p.id === input.postId)) {
+        const id = endpoint.notes.remember(subject, input.postId, result.afirmaciones);
+        if (id) result.verificacion_id = id;
+      }
       emit('resultado', result);
       emit('fin', {});
       res.end();

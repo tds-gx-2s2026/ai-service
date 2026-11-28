@@ -22,6 +22,7 @@ export interface VerifyOutput {
   posts: SourcePost[];
   afirmaciones: ClaimVerdict[];
   aviso?: string;
+  verificacion_id?: string;
 }
 
 export type ClaimExtractor = (input: string, signal: AbortSignal) => Promise<string>;
