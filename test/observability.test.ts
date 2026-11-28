@@ -278,6 +278,20 @@ describe('contrato de observabilidad', () => {
     expect(points).toEqual(expect.arrayContaining([expect.objectContaining({ attributes: { name: 'fidelidad', outcome: 'error' }, value: 2 })]));
   });
 
+  it('acepta un motivo más largo que lo pedido, con razonamiento previo, y manda los primeros 200 caracteres', async () => {
+    const { config, telemetry, logger } = start();
+    const client = modelClient();
+    const motivo = 'El post respalda la primera afirmación. '.repeat(6).trim();
+    expect(motivo.length).toBeGreaterThan(200);
+    vi.spyOn(client, 'send').mockResolvedValue({ output: { message: { content: [{ reasoningContent: { reasoningText: { text: 'pienso' } } }, { text: JSON.stringify({ puntaje: 4, motivo }) }] } }, usage: { inputTokens: 7, outputTokens: 3 } } as never);
+    const fetchScore = vi.fn().mockImplementation(() => json({}));
+    const scores = createScores(config.telemetry!.langfuse!, 1, createJudge('us-east-2', 'profile', client), telemetry.assistant.metrics, logger, fetchScore);
+    await observeAssistant(telemetry.assistant, 'explorar', question, signal, async () => result, scores.completed);
+    await scores.flush();
+    const sent = fetchScore.mock.calls.map(([, init]) => JSON.parse((init as RequestInit).body as string));
+    expect(sent.find(s => s.name === 'fidelidad')).toMatchObject({ value: 4, comment: motivo.slice(0, 200) });
+  });
+
   it('entrega fin antes de esperar al juez y el drain aborta su señal', async () => {
     const { config, telemetry, logger } = start();
     const fetchScore = vi.fn().mockImplementation(() => json({}));
@@ -420,4 +434,40 @@ describe('scores sobre resultados entregados', () => {
       }, completed);
       expect(completed).toHaveBeenCalledWith(question, expect.anything(), false);
     });
+});
+
+describe('feedback 👍/👎 (udesa-x#323)', () => {
+  it('fin lleva un consulta_id firmado para el usuario cuando hay trace y Langfuse', async () => {
+    const { telemetry, config } = start();
+    const { createFeedbackSigner } = await import('../src/explore/feedback.js');
+    const signer = createFeedbackSigner();
+    const req = request(config, telemetry, { ...blank(), feedback: { signer, submit: vi.fn() } }, { pregunta: question });
+    const wire = await req.finished;
+    const consultaId = /event: fin\ndata: \{"consulta_id":"([^"]+)"\}/.exec(wire)?.[1];
+    expect(consultaId).toMatch(/^[a-f0-9]{32}\.explorar\.[A-Za-z0-9_-]{32}$/);
+    expect(signer.verify(consultaId!, 'user')).toEqual({ traceId, mode: 'explorar' });
+    expect(signer.verify(consultaId!, 'otro')).toBeUndefined();
+  });
+  it('sin Langfuse fin queda vacío', async () => {
+    const { telemetry, config } = start();
+    const { createFeedbackSigner } = await import('../src/explore/feedback.js');
+    const req = request(config, telemetry, { ...blank(), feedback: { signer: createFeedbackSigner() } }, { pregunta: question });
+    expect(await req.finished).toContain('event: fin\ndata: {}');
+  });
+  it('manda el voto como score BOOLEAN con id fijo, así un segundo voto reemplaza al primero', async () => {
+    const { telemetry, config, logger, exporters } = start();
+    const fetchScore = vi.fn().mockImplementation(() => json({}));
+    const scores = createScores(config.telemetry!.langfuse!, 0, vi.fn(), telemetry.assistant.metrics, logger, fetchScore);
+    scores.feedback(traceId, 'positivo');
+    scores.feedback(traceId, 'negativo');
+    await scores.flush();
+    const sent = fetchScore.mock.calls.map(([, init]) => JSON.parse((init as RequestInit).body as string));
+    expect(sent).toEqual([
+      { traceId, id: `feedback-${traceId}`, name: 'feedback', dataType: 'BOOLEAN', value: 1 },
+      { traceId, id: `feedback-${traceId}`, name: 'feedback', dataType: 'BOOLEAN', value: 0 },
+    ]);
+    await telemetry.flush();
+    const all = exporters.metrics.getMetrics()[0].scopeMetrics.flatMap(s => s.metrics);
+    expect(all.find(m => m.descriptor.name === 'ai.langfuse.scores')?.dataPoints.some(p => p.attributes.name === 'feedback')).toBe(true);
+  });
 });

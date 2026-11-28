@@ -6,6 +6,7 @@ import type { Config } from './config.js';
 import { ServiceError } from './explore/types.js';
 import { handleExplore, type ExploreEndpoint } from './explore/endpoint.js';
 import { handleNoteDraft, type NotesEndpoint } from './notes/endpoint.js';
+import { handleFeedback } from './explore/feedback.js';
 
 const abortByServer = new WeakMap<Server, () => void>();
 const shutdownByServer = new WeakMap<Server, Promise<void>>();
@@ -35,6 +36,14 @@ export function createApp(config: Config, endpoint?: ExploreEndpoint, telemetry?
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('X-Content-Type-Options', 'nosniff');
     const path = (req.url ?? '/').split('?')[0]!;
+    // Feedback 👍/👎 (udesa-x#323): no consume la cuota del asistente (la maneja el Gateway).
+    if (path === '/ai/assistant/feedback' || path === '/ai/assistant/feedback/') {
+      if (!endpoint?.feedback) { res.writeHead(404); res.end(JSON.stringify({ error: 'not_found' })); return; }
+      if (req.method !== 'POST') { res.writeHead(405, { Allow: 'POST' }); res.end(JSON.stringify({ error: 'method_not_allowed' })); return; }
+      if (!ready) { res.writeHead(503); res.end(JSON.stringify({ error: 'draining' })); return; }
+      void handleFeedback(req, res, endpoint.authenticate, endpoint.feedback);
+      return;
+    }
     // Only the assistant route tolerates a trailing slash; /health/ and /ready/ stay 404.
     if (path === '/ai/assistant' || path === '/ai/assistant/') {
       if (!endpoint) { res.writeHead(404); res.end(JSON.stringify({ error: 'not_found' })); return; }

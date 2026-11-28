@@ -207,6 +207,31 @@ describe('Notas evals', () => {
   });
 });
 
+describe('Explorar evals live run', () => {
+  const workflow = parse(readFileSync('.github/workflows/explore-evals-live.yml', 'utf8'));
+  const job = workflow.jobs.evals;
+  const steps = job.steps as { name?: string; run?: string; uses?: string; if?: string }[];
+  const runs = steps.map((s) => s.run ?? '').join('\n');
+  it('runs only by hand, from main, without deploying, three times in the pod', () => {
+    expect(Object.keys(workflow.on)).toEqual(['workflow_dispatch']);
+    expect(job.if).toContain("github.ref == 'refs/heads/main'");
+    expect(job.if).toContain("vars.AI_DEPLOY_ENABLED == 'true'");
+    expect(workflow.permissions).toEqual({ 'id-token': 'write', contents: 'read' });
+    expect(runs).not.toMatch(/kubectl apply|docker build|docker push|rollout/);
+    expect(runs.match(/kubectl exec deployment\/ai-service/g)?.length).toBe(1);
+    expect(runs).toContain('for run in 1 2 3');
+    expect(runs).toContain('RUN_EXPLORE_EVALS=true node evals/explore/run-live.mjs');
+    expect(runs).toContain('node evals/explore/run.mjs');
+    expect(steps.find((s) => s.uses?.startsWith('actions/upload-artifact'))!.if).toBe('always()');
+  });
+  it('ships the eval and its corpus in the image without running them at build time', () => {
+    const docker = readFileSync('Dockerfile', 'utf8');
+    expect(docker).toContain('COPY --chown=node:node evals/explore ./evals/explore');
+    expect(docker).toContain('COPY --chown=node:node spikes/embeddings/data ./spikes/embeddings/data');
+    expect(readFileSync('.dockerignore', 'utf8')).toContain('!spikes/embeddings/data');
+  });
+});
+
 describe('despliegue de observabilidad', () => {
   it('renderiza las credenciales sólo en el Secret opcional y las vacía al desactivar OTEL', async () => {
     const { renderSecret } = await import('../scripts/render-deployment.mjs');

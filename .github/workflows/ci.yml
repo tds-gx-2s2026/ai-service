@@ -26,11 +26,41 @@ jobs:
       - run: npm run lint
       - run: npm run build
       - run: npm run test:coverage
-      - run: node --test evals/explore/score.test.mjs
+      - run: node --test evals/explore/score.test.mjs evals/explore/run-live.test.mjs
+      - name: Tests del script del badge
+        if: matrix.node == '24'
+        run: .github/scripts/coverage-badge.test.sh
       - uses: actions/upload-artifact@v4
         with:
           name: coverage-node-${{ matrix.node }}
           path: coverage/
+  # Badge de cobertura del README (udesa-x#220). Solo en push a main y solo si
+  # el gate de las dos patas paso: publica en la rama `badges` el porcentaje de
+  # lines que calculo Vitest en la pata de Node 24. Es el unico job con permiso
+  # de escritura; los PRs no tocan el badge.
+  coverage-badge:
+    needs: quality
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, tds]
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    concurrency:
+      group: coverage-badge
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # El script compara el commit medido con el que ya muestra el badge.
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          name: coverage-node-24
+          path: ${{ runner.temp }}/coverage
+      - name: Publicar el badge en la rama badges
+        run: |
+          pct=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["total"]["lines"]["pct"])' "$RUNNER_TEMP/coverage/coverage-summary.json")
+          .github/scripts/coverage-badge.sh publish "$pct"
   container:
     runs-on: [self-hosted, tds]
     timeout-minutes: 30

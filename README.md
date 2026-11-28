@@ -1,5 +1,7 @@
 # ai-service
 
+[![Cobertura de lines](https://github.com/tds-gx-2s2026/ai-service/raw/badges/coverage.svg)](https://github.com/tds-gx-2s2026/ai-service/actions/workflows/ci.yml)
+
 Explorar busca posts visibles para quien consulta y genera un resumen con citas a esos posts.
 Si la evidencia no alcanza, devuelve los posts recuperados con `resumen: null` y un aviso.
 Verificar contrasta afirmaciones con fuentes web a través de Tavily. Para verificar un post, exige que el autor tenga un perfil público.
