@@ -22,7 +22,7 @@ const PATTERNS: ReadonlyArray<readonly [TextRejection, RegExp]> = [
   ['phone', UNSAFE_PROSE[3]],
 ];
 
-const ABBREVIATION = /\b(?:[A-ZÁÉÍÓÚÑ]{1,2}\.){2,}/gu;
+const ABBREVIATION = /\b(?:[A-ZÁÉÍÓÚÑ]{1,2}\.){2,}(?![\p{L}\p{N}-])/gu;
 
 export function checkNoteText(raw: string): { texto: string } | { reason: TextRejection } {
   let value: unknown;

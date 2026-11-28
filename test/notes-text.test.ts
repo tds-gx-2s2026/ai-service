@@ -32,6 +32,8 @@ describe('checkNoteText', () => {
     expect(ok('La inflación de EE.UU. fue del 3% en octubre pasado')).toEqual({ texto: 'La inflación de EE.UU. fue del 3% en octubre pasado' });
     expect(ok('La empresa Acme S.A. negó el dato del campus Victoria')).toEqual({ texto: 'La empresa Acme S.A. negó el dato del campus Victoria' });
     expect(ok('Según la U.N.L.P. el dato del campus no es correcto')).toEqual({ texto: 'Según la U.N.L.P. el dato del campus no es correcto' });
+    for (const bad of ['Según A.B.com el dato del campus es falso', 'Según X.Y.Z.org el dato del campus es falso', 'mira A.B.COM hoy el dato del campus', 'Según S.A.com el dato del campus es falso']) expect(ok(bad)).toEqual({ reason: 'domain' });
+    expect(ok('Acme S.A. dijo que el dato del campus es falso')).toEqual({ texto: 'Acme S.A. dijo que el dato del campus es falso' });
     expect(ok('Según chequeado.com el dato del campus es falso')).toEqual({ reason: 'domain' });
     expect(ok('Según udesa.edu.ar el dato del campus es falso hoy')).toEqual({ reason: 'domain' });
   });
