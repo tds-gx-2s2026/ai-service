@@ -94,6 +94,36 @@ describe('verification store', () => {
     expect(() => s.finish('nope', 'used')).not.toThrow();
   });
 
+  it('finish acts only on an id in flight: used and available entries are left alone', () => {
+    t = 0;
+    const s = createVerificationStore({ now });
+    const id = s.remember(SUB_A, POST, [falso()])!;
+    s.finish(id, 'used');
+    s.begin(id, SUB_A);
+    s.finish(id, 'used');
+    s.finish(id, 'released');
+    expect(() => s.begin(id, SUB_A)).toThrow(conflict);
+  });
+
+  it('begin returns a copy of the claims', () => {
+    t = 0;
+    const s = createVerificationStore({ now });
+    const id = s.remember(SUB_A, POST, [falso()])!;
+    const first = s.begin(id, SUB_A);
+    first.claims[0]!.fuentes[0]!.titulo = 'cambiado';
+    first.claims[0]!.fuentes.push({ url: 'https://evil.example/x', titulo: 'x', cita: 'x' });
+    first.claims.push({ ...first.claims[0]! });
+    s.finish(id, 'released');
+    const second = s.begin(id, SUB_A);
+    expect(second.claims).toHaveLength(1);
+    expect(second.claims[0]!.fuentes).toEqual([{ url: URL1, titulo: 'Titulo', cita: 'cita textual suficientemente larga' }]);
+  });
+
+  it('rejects a maxEntries below 1', () => {
+    expect(() => createVerificationStore({ maxEntries: 0 })).toThrow(RangeError);
+    expect(() => createVerificationStore({ maxEntries: Number.NaN })).toThrow(RangeError);
+  });
+
   it('uses the injected id generator and matches ids case-insensitively', () => {
     const s = createVerificationStore({ now, newId: () => 'ABCDEF00-0000-4000-8000-000000000000' });
     const id = s.remember(SUB_A, POST, [falso()])!;

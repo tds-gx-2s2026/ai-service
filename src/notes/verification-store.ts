@@ -13,6 +13,7 @@ export interface VerificationStore {
   remember(sub: string, postId: string, afirmaciones: readonly ClaimVerdict[]): string | undefined;
   /** Throws ServiceError(404,'verification_not_found') or ServiceError(409,'draft_already_created') (in flight, used, or 3 attempts spent). Marks the id as drafting and counts one attempt. */
   begin(id: string, sub: string): StoredVerification;
+  /** Ends a draft in flight; a no-op unless the entry is drafting. */
   finish(id: string, outcome: 'used' | 'released'): void;
   size(): number;
 }
@@ -23,6 +24,7 @@ export function createVerificationStore(options: { now?: () => number; ttlMs?: n
   const now = options.now ?? Date.now;
   const ttlMs = options.ttlMs ?? STORE_LIMITS.ttlMs;
   const maxEntries = options.maxEntries ?? STORE_LIMITS.maxEntries;
+  if (!(maxEntries >= 1)) throw new RangeError('maxEntries must be at least 1');
   const newId = options.newId ?? randomUUID;
   const entries = new Map<string, Entry>();
 
@@ -55,11 +57,13 @@ export function createVerificationStore(options: { now?: () => number; ttlMs?: n
       if (e.state !== 'available' || e.attempts >= STORE_LIMITS.maxAttempts) throw new ServiceError(409, 'draft_already_created');
       e.attempts += 1;
       e.state = 'drafting';
-      return { id: e.id, sub: e.sub, postId: e.postId, claims: e.claims, createdAt: e.createdAt };
+      const claims = e.claims.map((c) => ({ ...c, fuentes: c.fuentes.map((f) => ({ ...f })) }));
+      return { id: e.id, sub: e.sub, postId: e.postId, claims, createdAt: e.createdAt };
     },
     finish(id, outcome) {
       const e = entries.get(id.toLowerCase());
-      if (e) e.state = outcome === 'used' ? 'used' : 'available';
+      // Only the request that began the draft ends it: a stray finish must not reopen a used id.
+      if (e?.state === 'drafting') e.state = outcome === 'used' ? 'used' : 'available';
     },
     size: () => entries.size,
   };
