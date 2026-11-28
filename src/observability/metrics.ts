@@ -15,6 +15,7 @@ export function instruments() {
     verdicts: meter.createCounter('ai.verify.verdicts'),
     invalid: meter.createCounter('ai.citations.invalid'),
     scores: meter.createCounter('ai.langfuse.scores'),
+    feedback: meter.createCounter('ai.assistant.feedback'),
   };
 }
 export type Instruments = ReturnType<typeof instruments>;

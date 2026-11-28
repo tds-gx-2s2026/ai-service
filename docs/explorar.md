@@ -176,3 +176,13 @@ La solicitud de identidad runtime y permisos mínimos está en [ops/haiku](../op
 
 ### Revisión 25/11
 Se rechazan enlaces Markdown pegados a un marcador de cita (por ejemplo `[post:ID](/agenda)`), antes de retirar los marcadores para validar el resto del texto. Se conserva `[post:ID] (aula 5)` como texto válido. Regresión automatizada incluida.
+
+## Feedback 👍/👎 (udesa-x#323)
+
+Con trace real y Langfuse configurado, el evento `fin` lleva `{"consulta_id": "<traceId>.<modo>.<firma>"}`; si no, sigue siendo `{}` y la app no muestra los botones. La firma es un HMAC-SHA256 de `traceId.modo.usuario` con una clave aleatoria que sólo vive en la memoria del proceso: nadie puede votar por una consulta ajena y un reinicio invalida los ids viejos.
+
+`POST /ai/assistant/feedback` con `{"consulta_id", "valor": "positivo"|"negativo"}` (body estricto, hasta 1 KiB) valida el JWT con Identity igual que `/ai/assistant`:
+
+- 204: manda a Langfuse el score `feedback` (BOOLEAN, 1 = positivo) con id fijo `feedback-<traceId>`, así un segundo voto reemplaza al primero. Sin Langfuse, 204 sin enviar nada.
+- 400: body inválido. 401: sesión inválida. 404 `{"error":"Consulta no encontrada"}`: firma de otro usuario o id mal formado.
+- Métrica `ai.assistant.feedback` por `mode` y `value`, nunca usuario ni id. No consume la cuota del asistente: la maneja el Gateway.

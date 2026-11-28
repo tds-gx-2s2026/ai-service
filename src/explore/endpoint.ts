@@ -1,4 +1,6 @@
 import { observeAssistant, type Completed, type AssistantOptions, type Result } from '../observability/assistant.js';
+import { trace } from '@opentelemetry/api';
+import type { FeedbackEndpoint } from './feedback.js';
 import { randomUUID } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { createVerifier } from '../verify/orchestrator.js';
@@ -12,6 +14,8 @@ export interface ExploreEndpoint {
   explore: ReturnType<typeof createExplorer>;
   /** Modo Verificar (#285). Sin él, `modo: "verificar"` responde 404 antes de abrir el stream. */
   verify?: ReturnType<typeof createVerifier>;
+  /** Feedback 👍/👎 (udesa-x#323). Con Langfuse configurado, `fin` lleva el `consulta_id` para votar. */
+  feedback?: FeedbackEndpoint;
 }
 export type Mode = 'explorar' | 'verificar';
 async function body(req: IncomingMessage, signal: AbortSignal): Promise<unknown> {
@@ -88,7 +92,11 @@ export async function handleExplore(req: IncomingMessage, res: ServerResponse, e
       signal.throwIfAborted();
       if (currentSubject !== subject) throw new ServiceError(401, 'invalid_token');
       emit('resultado', result);
-      emit('fin', {});
+      // Sólo con trace real y Langfuse: si no, el voto no tendría a qué asociarse y la app no muestra los botones.
+      const consultaId = endpoint.feedback?.submit
+        ? endpoint.feedback.signer.sign(trace.getActiveSpan()?.spanContext().traceId ?? '', input.modo, subject)
+        : undefined;
+      emit('fin', consultaId ? { consulta_id: consultaId } : {});
       res.end();
       return result;
     }, endpoint.completed);
