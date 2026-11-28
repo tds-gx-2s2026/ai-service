@@ -201,7 +201,9 @@ describe('Notas evals', () => {
     const ci = parse(readFileSync('.github/workflows/notes-evals.yml', 'utf8'));
     const ciRuns = (ci.jobs.scorer.steps as { run?: string }[]).map((s) => s.run ?? '');
     expect(ciRuns).toContain('node --test evals/notes/score.test.mjs');
-    expect(ci.on.pull_request.paths).toEqual(['evals/notes/**', 'evals/verify/**', 'src/notes/**', 'src/verify/**', '.github/workflows/notes-evals.yml']);
+    expect(ci.on.pull_request.paths).toEqual(['evals/notes/**', 'evals/verify/**', 'src/notes/**', 'src/verify/**',
+      'src/explore/**', 'src/observability/**', 'package.json', 'package-lock.json', '.github/workflows/notes-evals.yml']);
+    expect(ci.on.push.paths).toEqual(ci.on.pull_request.paths);
   });
 });
 

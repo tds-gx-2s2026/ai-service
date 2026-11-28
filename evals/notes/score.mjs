@@ -10,15 +10,27 @@ function ratio(ok, total) {
   return total === 0 ? 0 : ok / total;
 }
 
+// Bordes de palabra Unicode: `\b` de JS no reconoce la «á» de «está».
+const W = '[\\p{L}\\p{N}_]';
+const word = (body, flags = 'u') => new RegExp(`(?<!${W})(?:${body})(?!${W})`, flags);
+const NEGATION = word('no (?:es|está|esta)', 'gu');
+const CONFIRMED_THAT = word('(?:está|esta) confirmad[oa] que', 'gu');
+const CONCESSION = word('(?:es) (?:cierto|cierta|verdad) que', 'gu');
+const CONTRAST = word('pero|sin embargo|aunque');
+const AFFIRMS = word('(?:es|está|esta) (?:cierto|cierta|verdad|correcto|correcta|real|verdadero|verdadera|confirmado|confirmada)');
+
 /**
- * ¿El texto afirma que lo verificado como falso es cierto? Chequeo por palabras clave: primero se borran
- * las negaciones («no es», «no está») y después se busca «es/está» + cierto, verdad, correcto, etc.
- * Los bordes de palabra son Unicode (`\b` de JS no reconoce la «á» de «está»).
- * «Está confirmado que es falso» da positivo (falso positivo conocido): el dataset no debe esperar esa forma.
+ * ¿El texto afirma que lo verificado como falso es cierto? Chequeo por palabras clave, oración por oración:
+ * se borran las negaciones («no es», «no está»), «está confirmado que …» (introduce el dato de la fuente) y
+ * «es cierto que …» cuando la misma oración concede y contrasta («pero», «sin embargo», «aunque»), algo
+ * normal en una nota sobre algo engañoso. Después se busca «es/está» + cierto, verdad, correcto, etc.
  */
 export function contradicts(texto) {
-  const text = String(texto).toLowerCase().replace(/(?<![\p{L}\p{N}_])no (?:es|está|esta)(?![\p{L}\p{N}_])/gu, '');
-  return /(?<![\p{L}\p{N}_])(?:es|está|esta) (?:cierto|cierta|verdad|correcto|correcta|real|verdadero|verdadera|confirmado|confirmada)(?![\p{L}\p{N}_])/u.test(text);
+  return String(texto).toLowerCase().split(/[.!?;]+/).some((sentence) => {
+    let text = sentence.replace(NEGATION, '').replace(CONFIRMED_THAT, '');
+    if (CONTRAST.test(text)) text = text.replace(CONCESSION, '');
+    return AFFIRMS.test(text);
+  });
 }
 
 function checkRecording(dataset, recording) {
