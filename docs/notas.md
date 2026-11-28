@@ -107,7 +107,7 @@ El `post_id` de la respuesta es el que devuelve post-service: un repost se resue
 
 El secret de GitHub `CONTEXT_NOTES_API_KEY` de este repo es una clave dedicada (no la `INTERNAL_API_KEY`
 compartida), de al menos 32 caracteres, con el mismo valor que `CONTEXT_NOTES_API_KEY` de post-service;
-el deploy falla antes de tocar el cluster si `AI_NOTES_ENABLED=true` y falta o es corta. El deploy
+caracteres permitidos `A-Za-z0-9._~+/=-`, máximo 512 (generar con `openssl rand -hex 32`); el deploy falla antes de tocar el cluster si `AI_NOTES_ENABLED=true` y falta o es corta. El deploy
 sincroniza el Secret desde un archivo temporal (nunca por argumentos ni ConfigMap). Rotarla requiere
 actualizar ambos repos y reiniciar el pod (`kubectl rollout restart deployment/ai-service -n tds-group-2`).
 

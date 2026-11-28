@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
 import { parse } from 'yaml';
 // Deployment renderer is shared with the actual CD workflow.
 // @ts-expect-error JavaScript deployment script is intentionally outside tsc build.
@@ -244,5 +245,21 @@ describe('Notas deployment wiring', () => {
     expect(steps[sync]!.run).toContain('AI_NOTES_ENABLED requires the CONTEXT_NOTES_API_KEY secret');
     expect(steps[sync]!.run).toContain("trap 'rm -f");
     expect(workflow.jobs.deploy.env.NOTES_ENABLED).toBe("${{ vars.AI_NOTES_ENABLED || 'false' }}");
+  });
+  it('the preflight accepts only valid keys, under any regex engine (macOS and musl cap repeats at 255)', () => {
+    const run = steps.find((s) => s.name?.startsWith('Validate SHA and required settings'))!.run!;
+    const start = run.indexOf('# El valor nunca');
+    const snippet = run.slice(start);
+    const exec = (notes: string, key: string) => spawnSync('bash', ['-c', `set -euo pipefail\n${snippet}`],
+      { env: { PATH: process.env.PATH ?? '', NOTES_ENABLED: notes, CONTEXT_NOTES_API_KEY: key }, encoding: 'utf8' });
+    expect(start).toBeGreaterThan(-1);
+    expect(exec('true', 'ab12'.repeat(16)).status).toBe(0);
+    expect(exec('true', 'a'.repeat(512)).status).toBe(0);
+    for (const bad of ['a'.repeat(31), 'a'.repeat(513), '', 'a'.repeat(31) + '"']) {
+      const r = exec('true', bad);
+      expect(r.status, `length ${bad.length}`).toBe(1);
+      expect(r.stdout).toContain('AI_NOTES_ENABLED requires a CONTEXT_NOTES_API_KEY');
+    }
+    expect(exec('false', '').status).toBe(0);
   });
 });

@@ -64,7 +64,8 @@ jobs:
           test -n "$CLUSTER"
           [[ "$IMAGE" =~ ^[0-9]{12}\.dkr\.ecr\.[a-z0-9-]+\.amazonaws\.com/tds-group-2/ai-service$ ]]
           # El valor nunca se imprime; mismo patrón que valida post-service.
-          if [ "$NOTES_ENABLED" = true ] && ! [[ "$CONTEXT_NOTES_API_KEY" =~ ^[A-Za-z0-9._~+/=-]{32,512}$ ]]; then
+          # {32,512} excede RE_DUP_MAX (255) en macOS/musl: el máximo se chequea aparte.
+          if [ "$NOTES_ENABLED" = true ] && ! { [[ "$CONTEXT_NOTES_API_KEY" =~ ^[A-Za-z0-9._~+/=-]{32,}$ ]] && [ "${#CONTEXT_NOTES_API_KEY}" -le 512 ]; }; then
             echo '::error::AI_NOTES_ENABLED requires a CONTEXT_NOTES_API_KEY secret of at least 32 printable characters'; exit 1
           fi
       - name: Require successful push CI for the exact release SHA
