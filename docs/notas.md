@@ -98,9 +98,23 @@ allowlist se aplica sólo acá**.
 
 El `post_id` de la respuesta es el que devuelve post-service: un repost se resuelve a su original.
 
-## Configuración
+## Configuración y activación
 
 | Variable | Dónde | Valor |
 |---|---|---|
 | `NOTES_ENABLED` | ConfigMap (variable de repo `AI_NOTES_ENABLED`) | `false` por defecto; requiere `VERIFY_ENABLED=true` |
 | `CONTEXT_NOTES_API_KEY` | Secret `ai-service-context-notes`, clave `api-key` | desde el secret de GitHub `CONTEXT_NOTES_API_KEY` |
+
+El secret de GitHub `CONTEXT_NOTES_API_KEY` de este repo es una clave dedicada (no la `INTERNAL_API_KEY`
+compartida), de al menos 32 caracteres, con el mismo valor que `CONTEXT_NOTES_API_KEY` de post-service;
+el deploy falla antes de tocar el cluster si `AI_NOTES_ENABLED=true` y falta o es corta. El deploy
+sincroniza el Secret desde un archivo temporal (nunca por argumentos ni ConfigMap). Rotarla requiere
+actualizar ambos repos y reiniciar el pod (`kubectl rollout restart deployment/ai-service -n tds-group-2`).
+
+Orden de activación:
+
+1. post-service: `CONTEXT_NOTES_ENABLED`.
+2. Este repo: el secret `CONTEXT_NOTES_API_KEY` y el smoke (Tarea 10).
+3. Este repo: `AI_NOTES_ENABLED=true`.
+4. Gateway.
+5. App.

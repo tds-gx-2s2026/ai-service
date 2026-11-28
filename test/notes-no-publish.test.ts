@@ -11,6 +11,9 @@ const files = (dir: string): string[] => readdirSync(dir, { withFileTypes: true 
 const sources = [...files('src'), ...files('scripts'), ...(existsSync('evals/notes') ? files('evals/notes') : [])]
   .filter((f) => /\.(ts|mjs)$/.test(f));
 
+// A route is `/context-notes` preceded by a slash; the Secret name `ai-service-context-notes` is not one.
+const routeLike = /\/context-notes\b/;
+
 const active: ReturnType<typeof createApp>[] = [];
 afterEach(async () => {
   for (const app of active.splice(0)) { app.server.closeAllConnections(); if (app.server.listening) await shutdown(app.server, app.drain); }
@@ -21,8 +24,13 @@ describe('ai-service never publishes context notes', () => {
     for (const file of sources) expect(readFileSync(file, 'utf8'), file).not.toMatch(/\/publish\b|context-notes\/(?!drafts)/);
   });
   it('only post-drafts.ts talks to the context-notes routes, and only to create drafts', () => {
-    const users = sources.filter((f) => readFileSync(f, 'utf8').includes('context-notes'));
+    const users = sources.filter((f) => routeLike.test(readFileSync(f, 'utf8')));
     expect(users).toEqual([join('src', 'notes', 'post-drafts.ts')]);
+  });
+  it('the route matcher catches a publish client but not the Secret name', () => {
+    expect(routeLike.test('`/posts/${id}/context-notes/${draft}/publish`')).toBe(true);
+    expect(routeLike.test("fetch('/posts/x/context-notes/y/publish')")).toBe(true);
+    expect(routeLike.test('secretKeyRef: { name: ai-service-context-notes }')).toBe(false);
   });
   it('the note drafter has no tools', () => {
     expect(readFileSync('src/notes/bedrock.ts', 'utf8')).not.toMatch(/toolConfig|toolSpec/);

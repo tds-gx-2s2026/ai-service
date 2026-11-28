@@ -202,3 +202,47 @@ describe('validación de la observabilidad antes de aplicar', () => {
     expect(() => renderSecret(template, { OTEL_ENABLED: 'false', LANGFUSE_PUBLIC_KEY: 'p' })).not.toThrow();
   });
 });
+
+describe('Notas deployment wiring', () => {
+  const cmTemplate = readFileSync('k8s/configmap.yaml', 'utf8');
+  const model = 'arn:aws:bedrock:us-east-2:123456789012:application-inference-profile/example';
+  const explore = { EXPLORE_ENABLED: 'true', AWS_REGION: 'us-east-2', BEDROCK_CHAT_MODEL_ID: model };
+  const verify = { ...explore, VERIFY_ENABLED: 'true' };
+  type Step = { name?: string; run?: string; uses?: string; env?: Record<string, string> };
+  const workflow = parse(readFileSync('.github/workflows/deploy.yml', 'utf8'));
+  const steps = workflow.jobs.deploy.steps as Step[];
+  it('keeps Notas off by default and never renders the context notes key into the ConfigMap', () => {
+    const cm = parse(renderConfigMap(cmTemplate, { ...verify, CONTEXT_NOTES_API_KEY: 'notes-key-should-not-appear' }));
+    expect(cm.data.NOTES_ENABLED).toBe('false');
+    expect(JSON.stringify(cm)).not.toContain('notes-key-should-not-appear');
+  });
+  it('renders Notas only on top of Verificar', () => {
+    expect(parse(renderConfigMap(cmTemplate, { ...verify, NOTES_ENABLED: 'true' })).data.NOTES_ENABLED).toBe('true');
+    expect(() => renderConfigMap(cmTemplate, { ...explore, NOTES_ENABLED: 'true' })).toThrow('NOTES_ENABLED requires VERIFY_ENABLED=true');
+    expect(() => renderConfigMap(cmTemplate, { ...verify, NOTES_ENABLED: 'si' })).toThrow('NOTES_ENABLED must be true or false');
+    expect(parse(renderConfigMap(cmTemplate, { ...verify, NOTES_ENABLED: '' })).data.NOTES_ENABLED).toBe('false');
+  });
+  it('reads CONTEXT_NOTES_API_KEY from an optional Secret', () => {
+    const env = parse(renderDeployment(template, image, sha, 'hash')).spec.template.spec.containers[0].env;
+    expect(env.find((e: { name: string }) => e.name === 'CONTEXT_NOTES_API_KEY').valueFrom.secretKeyRef).toEqual({ name: 'ai-service-context-notes', key: 'api-key', optional: true });
+  });
+  it('fails activation early when AI_NOTES_ENABLED=true and the key is missing or short', () => {
+    const preflight = steps.find((s) => s.name?.startsWith('Validate SHA and required settings'))!;
+    expect(preflight.env!.CONTEXT_NOTES_API_KEY).toBe('${{ secrets.CONTEXT_NOTES_API_KEY }}');
+    expect(preflight.run).toContain('AI_NOTES_ENABLED requires a CONTEXT_NOTES_API_KEY secret of at least 32 printable characters');
+    expect(preflight.run).not.toMatch(/echo[^\n]*\$CONTEXT_NOTES_API_KEY/);
+    expect(steps.indexOf(preflight)).toBeLessThan(steps.findIndex((s) => s.uses?.startsWith('aws-actions/configure')));
+  });
+  it('syncs the context notes key Secret from a file before applying, and requires it when Notas is on', () => {
+    const sync = steps.findIndex((s) => s.name?.startsWith('Sync the context notes API key'));
+    expect(sync).toBeGreaterThan(-1);
+    expect(sync).toBeLessThan(steps.findIndex((s) => s.name?.startsWith('Apply only')));
+    expect(steps[sync]!.env!.CONTEXT_NOTES_API_KEY).toBe('${{ secrets.CONTEXT_NOTES_API_KEY }}');
+    expect(steps[sync]!.run).toContain('kubectl create secret generic ai-service-context-notes');
+    expect(steps[sync]!.run).toContain('--from-file=api-key=');
+    expect(steps[sync]!.run).not.toContain('--from-literal');
+    expect(steps[sync]!.run).toContain('AI_NOTES_ENABLED requires the CONTEXT_NOTES_API_KEY secret');
+    expect(steps[sync]!.run).toContain("trap 'rm -f");
+    expect(workflow.jobs.deploy.env.NOTES_ENABLED).toBe("${{ vars.AI_NOTES_ENABLED || 'false' }}");
+  });
+});

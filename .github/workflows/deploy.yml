@@ -49,11 +49,13 @@ jobs:
       AI_JUDGE_SAMPLE_RATE: ${{ vars.AI_JUDGE_SAMPLE_RATE || '0' }}
       VERIFY_ENABLED: ${{ vars.AI_VERIFY_ENABLED || 'false' }}
       VERIFY_DAILY_SEARCHES: ${{ vars.AI_VERIFY_DAILY_SEARCHES || '200' }}
+      NOTES_ENABLED: ${{ vars.AI_NOTES_ENABLED || 'false' }}
     steps:
       - name: Validate SHA and required settings
         env:
           ROLE_ARN: ${{ secrets.AWS_ROLE_ARN }}
           CLUSTER: ${{ secrets.EKS_CLUSTER_NAME }}
+          CONTEXT_NOTES_API_KEY: ${{ secrets.CONTEXT_NOTES_API_KEY }}
         run: |
           set -euo pipefail
           [[ "$IMAGE_TAG" =~ ^[0-9a-f]{40}$ ]]
@@ -61,6 +63,10 @@ jobs:
           test -n "$ROLE_ARN"
           test -n "$CLUSTER"
           [[ "$IMAGE" =~ ^[0-9]{12}\.dkr\.ecr\.[a-z0-9-]+\.amazonaws\.com/tds-group-2/ai-service$ ]]
+          # El valor nunca se imprime; mismo patrón que valida post-service.
+          if [ "$NOTES_ENABLED" = true ] && ! [[ "$CONTEXT_NOTES_API_KEY" =~ ^[A-Za-z0-9._~+/=-]{32,512}$ ]]; then
+            echo '::error::AI_NOTES_ENABLED requires a CONTEXT_NOTES_API_KEY secret of at least 32 printable characters'; exit 1
+          fi
       - name: Require successful push CI for the exact release SHA
         if: env.IS_ROLLBACK != 'true'
         uses: actions/github-script@v7
@@ -142,6 +148,22 @@ jobs:
           trap 'rm -f "$key_file"' EXIT
           printf '%s' "$TAVILY_API_KEY" > "$key_file"
           kubectl create secret generic ai-service-tavily -n "$NAMESPACE" \
+            --from-file=api-key="$key_file" --dry-run=client -o yaml | kubectl apply -f -
+      - name: Sync the context notes API key Secret
+        # Igual que Tavily: viaja por archivo y nunca entra al ConfigMap.
+        env:
+          CONTEXT_NOTES_API_KEY: ${{ secrets.CONTEXT_NOTES_API_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "$CONTEXT_NOTES_API_KEY" ]; then
+            if [ "$NOTES_ENABLED" = true ]; then echo '::error::AI_NOTES_ENABLED requires the CONTEXT_NOTES_API_KEY secret'; exit 1; fi
+            echo 'No CONTEXT_NOTES_API_KEY secret: Notas stays off'; exit 0
+          fi
+          umask 077
+          key_file="$RUNNER_TEMP/context-notes-api-key"
+          trap 'rm -f "$key_file"' EXIT
+          printf '%s' "$CONTEXT_NOTES_API_KEY" > "$key_file"
+          kubectl create secret generic ai-service-context-notes -n "$NAMESPACE" \
             --from-file=api-key="$key_file" --dry-run=client -o yaml | kubectl apply -f -
       - name: Apply only service-owned resources
         run: |
