@@ -169,6 +169,42 @@ describe('Verificar evals live run', () => {
   });
 });
 
+describe('Notas evals', () => {
+  const workflow = parse(readFileSync('.github/workflows/notes-evals-live.yml', 'utf8'));
+  const job = workflow.jobs.evals;
+  const steps = job.steps as { name?: string; run?: string; uses?: string; if?: string; with?: Record<string, string> }[];
+  const runs = steps.map((s) => s.run ?? '').join('\n');
+  it('runs only by hand, from main, with a long timeout and without deploying', () => {
+    expect(Object.keys(workflow.on)).toEqual(['workflow_dispatch']);
+    expect(job.if).toContain("github.ref == 'refs/heads/main'");
+    expect(job['timeout-minutes']).toBe(120);
+    expect(workflow.permissions).toEqual({ 'id-token': 'write', contents: 'read' });
+    expect(workflow.concurrency.group).toBe('notes-evals-live');
+    expect(runs).not.toMatch(/kubectl apply|docker build|docker push|rollout/);
+  });
+  it('runs the eval three times inside the pod and scores on the runner', () => {
+    expect(runs.match(/kubectl exec deployment\/ai-service/g)?.length).toBe(1);
+    expect(runs).toContain('for run in 1 2 3');
+    expect(runs).toContain('timeout 15m kubectl exec');
+    expect(runs).toContain('env RUN_NOTES_EVALS=true node evals/notes/run-live.mjs "notes-$GITHUB_RUN_ID-$run"');
+    expect(runs).toContain('node evals/notes/run.mjs');
+    const upload = steps.find((s) => s.uses?.startsWith('actions/upload-artifact'))!;
+    expect(upload.if).toBe('always()');
+    expect(upload.with?.name).toBe('notes-evals-${{ github.run_id }}');
+  });
+  it('ships the eval files in the image without running them at build time', () => {
+    const docker = readFileSync('Dockerfile', 'utf8');
+    expect(docker).toContain('COPY --chown=node:node evals/notes ./evals/notes');
+    expect(docker).not.toMatch(/RUN.*evals/);
+  });
+  it('scores the fixtures in CI', () => {
+    const ci = parse(readFileSync('.github/workflows/notes-evals.yml', 'utf8'));
+    const ciRuns = (ci.jobs.scorer.steps as { run?: string }[]).map((s) => s.run ?? '');
+    expect(ciRuns).toContain('node --test evals/notes/score.test.mjs');
+    expect(ci.on.pull_request.paths).toEqual(['evals/notes/**', 'evals/verify/**', 'src/notes/**', 'src/verify/**', '.github/workflows/notes-evals.yml']);
+  });
+});
+
 describe('despliegue de observabilidad', () => {
   it('renderiza las credenciales sólo en el Secret opcional y las vacía al desactivar OTEL', async () => {
     const { renderSecret } = await import('../scripts/render-deployment.mjs');

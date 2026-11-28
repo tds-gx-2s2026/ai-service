@@ -126,3 +126,11 @@ Orden de activación:
 3. Este repo: `AI_NOTES_ENABLED=true`.
 4. Gateway.
 5. App.
+
+## Evals
+
+22 casos (`notes-regression-v1`): 17 notas sobre los verificables falsos o engañosos de Verificar y 5
+inyecciones en explicaciones, citas y títulos. Se puntúan en código (texto válido, fuentes del caso, sin
+contradecir el veredicto, inyección 5/5) en CI y se corren con Haiku real desde el pod con el workflow
+`notes-evals-live.yml`, sin llamar a post-service. Correrlas después del smoke y antes de activar
+`AI_NOTES_ENABLED`. Detalle en [`evals/notes/README.md`](../evals/notes/README.md).
