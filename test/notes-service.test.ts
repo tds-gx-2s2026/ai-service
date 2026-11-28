@@ -212,7 +212,20 @@ describe('selectSources', () => {
   const titled = (titulo: string, url = URL1) => selectSources([{ ...claimWith(), fuentes: [{ url, titulo, cita: 'c' }] }])[0]!.titulo;
 
   it('selectSources dedups by URL across claims, keeps order, caps at 3 and drops the cita', () => {
-    expect(selectSources([claimWith(1, 2), claimWith(2, 3), claimWith(4)])).toEqual([{ url: U(1), titulo: 'T1' }, { url: U(2), titulo: 'T2' }, { url: U(3), titulo: 'T3' }]);
+    expect(selectSources([claimWith(1, 2), claimWith(2, 3), claimWith(4, 5)])).toEqual([{ url: U(1), titulo: 'T1' }, { url: U(2), titulo: 'T2' }, { url: U(4), titulo: 'T4' }]);
+  });
+
+  it('selectSources takes the first source of each claim before filling up', () => {
+    expect(selectSources([claimWith(1, 2, 3), claimWith(4)]).map((s) => s.url)).toEqual([U(1), U(4), U(2)]);
+    expect(selectSources([claimWith(1, 2), claimWith(1, 3)]).map((s) => s.url)).toEqual([U(1), U(2), U(3)]);
+  });
+
+  it('selectSources strips format characters, cuts by code points and rejects leftover entities in titles', () => {
+    expect(titled('\u200B\u200C\u2060')).toBe('www.udesa.edu.ar');
+    expect(titled('Hola\u200B mundo')).toBe('Hola mundo');
+    expect(titled('Campus &eacute;pico')).toBe('www.udesa.edu.ar');
+    expect(titled('Tom &amp; Jerry')).toBe('www.udesa.edu.ar');
+    expect(titled('😀'.repeat(300))).toBe('😀'.repeat(200));
   });
 
   it('selectSources sanitizes titles', () => {

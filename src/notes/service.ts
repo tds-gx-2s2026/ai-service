@@ -19,14 +19,14 @@ export interface NoteAuditEvent { event: 'note'; requestId: string; status: 'ok'
 export type NoteService = (verificacionId: string, sub: string, authorization: string, signal: AbortSignal, requestId: string) => Promise<NoteDraft>;
 
 const RETRY_NOTE = (reason: TextRejection) => `Texto inválido (${reason}). Reescribilo una sola vez: SÓLO JSON {"texto":"..."} de 20 a 280 caracteres, sin URLs, dominios, mails, teléfonos, menciones con @ ni hashtags con #.`;
-const UNSAFE_TITLE: ReadonlySet<TextRejection> = new Set(['url', 'email', 'mention', 'hashtag', 'domain', 'phone']);
+const UNSAFE_TITLE: ReadonlySet<TextRejection> = new Set(['entity', 'url', 'email', 'mention', 'hashtag', 'domain', 'phone']);
 // Ids that post-service says can never get a draft: retrying would only spend attempts.
 const CONSUMES: ReadonlySet<string> = new Set(['verification_not_found', 'private_account']);
 
 const errorName = (error: unknown) => error instanceof Error && SAFE_ERRORS.has(error.name) ? error.name : 'Error';
 
 function safeTitle(titulo: string, url: string): string {
-  const title = titulo.replace(/\s+/g, ' ').trim().slice(0, NOTE_LIMITS.titleMax);
+  const title = [...titulo.replace(/\p{Cf}/gu, '').replace(/\s+/g, ' ').trim()].slice(0, NOTE_LIMITS.titleMax).join('');
   // Same definition of "unsafe" as the note text. The filler is a separate word, so it neither
   // joins a domain or phone nor hides one, and it keeps a short title from failing as too_short.
   const checked = checkNoteText(JSON.stringify({ texto: `${title} ${'x'.repeat(NOTE_TEXT_LIMITS.min)}` }));
@@ -38,14 +38,14 @@ function safeTitle(titulo: string, url: string): string {
 export function selectSources(claims: readonly NoteClaim[]): NoteSource[] {
   const sources: NoteSource[] = [];
   const seen = new Set<string>();
-  for (const claim of claims) {
-    for (const fuente of claim.fuentes) {
-      if (sources.length >= NOTE_LIMITS.sourcesMax) return sources;
-      if (seen.has(fuente.url)) continue;
-      seen.add(fuente.url);
-      sources.push({ url: fuente.url, titulo: safeTitle(fuente.titulo, fuente.url) });
-    }
-  }
+  const take = (fuente: NoteClaim['fuentes'][number]) => {
+    if (sources.length >= NOTE_LIMITS.sourcesMax || seen.has(fuente.url)) return;
+    seen.add(fuente.url);
+    sources.push({ url: fuente.url, titulo: safeTitle(fuente.titulo, fuente.url) });
+  };
+  // Round-robin: first source of every claim, then the rest in order.
+  for (const claim of claims) if (claim.fuentes[0]) take(claim.fuentes[0]);
+  for (const claim of claims) for (const fuente of claim.fuentes.slice(1)) take(fuente);
   return sources;
 }
 

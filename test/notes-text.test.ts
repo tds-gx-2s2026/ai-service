@@ -28,6 +28,13 @@ describe('checkNoteText', () => {
     ['Tom &amp; Jerry no estudian en el campus Victoria', 'entity'],
     ['El dato &#x27;oficial&#x27; dice otra cosa distinta', 'entity'],
   ])('rejects %j as %s', (text, reason) => expect(ok(text)).toEqual({ reason }));
+  it('accepts dotted uppercase abbreviations but still rejects domains', () => {
+    expect(ok('La inflación de EE.UU. fue del 3% en octubre pasado')).toEqual({ texto: 'La inflación de EE.UU. fue del 3% en octubre pasado' });
+    expect(ok('La empresa Acme S.A. negó el dato del campus Victoria')).toEqual({ texto: 'La empresa Acme S.A. negó el dato del campus Victoria' });
+    expect(ok('Según la U.N.L.P. el dato del campus no es correcto')).toEqual({ texto: 'Según la U.N.L.P. el dato del campus no es correcto' });
+    expect(ok('Según chequeado.com el dato del campus es falso')).toEqual({ reason: 'domain' });
+    expect(ok('Según udesa.edu.ar el dato del campus es falso hoy')).toEqual({ reason: 'domain' });
+  });
   it('ignores invisible characters when validating', () => {
     expect(ok('\u200B'.repeat(20))).toEqual({ reason: 'too_short' });
     expect(ok('a'.repeat(15) + '\u200B\u200C\u200D\u2060\u200B\u200B\u200B\u200B\u200B\u200B')).toEqual({ reason: 'too_short' });

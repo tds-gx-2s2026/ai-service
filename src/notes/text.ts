@@ -22,6 +22,8 @@ const PATTERNS: ReadonlyArray<readonly [TextRejection, RegExp]> = [
   ['phone', UNSAFE_PROSE[3]],
 ];
 
+const ABBREVIATION = /\b(?:[A-ZÁÉÍÓÚÑ]{1,2}\.){2,}/gu;
+
 export function checkNoteText(raw: string): { texto: string } | { reason: TextRejection } {
   let value: unknown;
   try {
@@ -35,6 +37,8 @@ export function checkNoteText(raw: string): { texto: string } | { reason: TextRe
   const texto = value.texto.replace(/\p{Cf}/gu, '').replace(/[\p{Cc}\s]+/gu, ' ').trim();
   if (texto.length < NOTE_TEXT_LIMITS.min) return { reason: 'too_short' };
   if (texto.length > NOTE_TEXT_LIMITS.max) return { reason: 'too_long' };
-  const hit = PATTERNS.find(([, pattern]) => pattern.test(texto));
+  // Siglas con puntos (EE.UU., S.A., U.N.L.P.) no son dominios: se neutralizan sólo para el chequeo.
+  const checked = texto.replace(ABBREVIATION, (match) => match.replace(/\./g, ''));
+  const hit = PATTERNS.find(([, pattern]) => pattern.test(checked));
   return hit ? { reason: hit[0] } : { texto };
 }
