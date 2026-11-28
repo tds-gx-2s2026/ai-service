@@ -12,6 +12,8 @@ Mismo endpoint privado que Explorar: `POST /ai/assistant`, ahora con `modo` opci
 { "pregunta": "¿Es verdad que se suspendió el parcial?", "post_id": "opcional", "modo": "verificar" }
 ```
 
+Con `post_id`, las afirmaciones se extraen **sólo del texto del post**: la `pregunta` no agrega afirmaciones. Sin `post_id`, se extraen de la `pregunta`.
+
 Sin `modo` (o con `"explorar"`) el comportamiento de Explorar no cambia. Con `"verificar"` y la
 función apagada, responde `404 {"error":"verify_disabled"}` antes de abrir el stream.
 
@@ -41,7 +43,7 @@ afirmaciones verificables o se agotó el tope diario.
 
 1. Con `post_id`, `post-source.ts` lee el post con el JWT del usuario y exige que el autor sea una
    cuenta pública (`GET /profiles/:id` → `isPrivate: false`). Si no, nada sale a la web.
-2. El extractor (una llamada a Haiku **sin herramientas**) devuelve hasta 3 afirmaciones.
+2. El extractor (una llamada a Haiku **sin herramientas**) devuelve hasta 3 afirmaciones. Con `post_id` recibe **sólo el texto del post**: la `pregunta` no agrega afirmaciones. Sin `post_id`, recibe la `pregunta`.
 3. Un worker por afirmación, en paralelo. Cada worker recibe **sólo** `{afirmacion, fecha_actual}` y
    tiene `web_search` y `web_fetch`. `web_fetch` acepta únicamente URLs de un `web_search` del mismo
    worker. Cada URL se valida contra la allowlist en código (`allowlist.ts`).
@@ -82,7 +84,7 @@ su auditoría (`event: "validation"`).
 
 ## Evals
 
-60 casos sobre páginas grabadas (verificables, sin evidencia e inyecciones), puntuados en CI y corridos
+61 casos (`verify-regression-v2`) sobre páginas grabadas (verificables, sin evidencia, inyecciones y aislamiento de la pregunta), puntuados en CI y corridos
 con Haiku real desde el pod con el workflow `verify-evals-live.yml`. Correrlas después del smoke y antes
 de activar `AI_VERIFY_ENABLED`. Detalle en [`evals/verify/README.md`](../evals/verify/README.md).
 

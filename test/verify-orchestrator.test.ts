@@ -34,12 +34,20 @@ describe('orquestador de Verificar', () => {
     const result = await t.run('¿Es verdad?', POST_ID);
     expect(result).toEqual({ tipo: 'verificar', resumen: null, posts: [POST], afirmaciones: [verdict('Afirmación uno del post'), verdict('Afirmación dos del post')] });
     expect(t.posts.read).toHaveBeenCalledWith(POST_ID, 'Bearer user', expect.any(AbortSignal));
-    // El extractor ve la pregunta y el post; los workers, sólo el texto de su afirmación.
-    expect(JSON.parse(extract.mock.calls[0]![0])).toEqual({ pregunta: '¿Es verdad?', post: POST.content });
+    // Con post, el extractor ve sólo el post; los workers, sólo el texto de su afirmación.
+    expect(JSON.parse(extract.mock.calls[0]![0])).toEqual({ post: POST.content });
     expect(t.worker.mock.calls.map((call) => call[0])).toEqual(['Afirmación uno del post', 'Afirmación dos del post']);
     expect(t.worker.mock.calls.map((call) => call[2])).toEqual(['req1:0', 'req1:1']);
     expect(t.progress.mock.calls.map((call) => call[0].fase)).toEqual(['buscando', 'pensando', 'verificando', 'finalizando']);
     expect(JSON.stringify(t.audit.mock.calls)).not.toMatch(/Afirmación|Análisis|Bearer/);
+  });
+
+  it('con post_id, una afirmación falsa de la pregunta no llega al extractor', async () => {
+    const t = setup();
+    await t.run('¿Es verdad que el rector renunció ayer y que UdeSA cierra en 2027?', POST_ID);
+    expect(JSON.parse(t.extract.mock.calls[0]![0])).toEqual({ post: POST.content });
+    expect(t.extract.mock.calls[0]![0]).not.toContain('rector');
+    expect(t.extract.mock.calls[0]![0]).not.toContain('2027');
   });
 
   it('verifica texto del usuario sin post', async () => {
@@ -160,7 +168,7 @@ describe('extractor de afirmaciones', () => {
     const input = send.mock.calls[0]![0].input as Record<string, unknown>;
     expect(input).toMatchObject({ modelId: 'profile-arn', system: [{ text: EXTRACTOR_PROMPT }], inferenceConfig: { maxTokens: 600 } });
     expect(input).not.toHaveProperty('toolConfig');
-    expect(metrics.mock.calls[0]![0]).toMatchObject({ promptVersion: 'verificar-extractor-v1' });
+    expect(metrics.mock.calls[0]![0]).toMatchObject({ promptVersion: 'verificar-extractor-v2' });
     expect(JSON.stringify(metrics.mock.calls)).not.toContain('secreta');
     send.mockResolvedValueOnce({});
     expect(await extract('x', signal())).toBe('');
