@@ -11,7 +11,7 @@ const methods = new Set(['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIO
 export function observeHttp(req: IncomingMessage, res: ServerResponse, metrics: Instruments, logger: AppLogger, work: () => void) {
   const path = req.url?.split('?')[0];
   if (path === '/health' || path === '/ready') return work();
-  const route = path === '/ai/assistant' || path === '/ai/assistant/' ? '/ai/assistant' : 'unmatched';
+  const route = path === '/ai/assistant' || path === '/ai/assistant/' ? '/ai/assistant' : path === '/ai/notes/draft' ? '/ai/notes/draft' : 'unmatched';
   const method = req.method && methods.has(req.method) ? req.method : '_OTHER';
   const received = req.headers['x-request-id'];
   const id = typeof received === 'string' && /^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/i.test(received) ? received : randomUUID();

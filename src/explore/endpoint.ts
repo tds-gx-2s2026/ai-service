@@ -17,7 +17,7 @@ export interface ExploreEndpoint {
   notes?: Pick<VerificationStore, 'remember'>;
 }
 export type Mode = 'explorar' | 'verificar';
-async function body(req: IncomingMessage, signal: AbortSignal): Promise<unknown> {
+export async function readBody(req: IncomingMessage, signal: AbortSignal, maxBytes = 16_384): Promise<unknown> {
   if (!/^application\/json(?:\s*;|$)/i.test(req.headers['content-type'] ?? '')) throw new ServiceError(415, 'json_required');
   return new Promise((resolve, reject) => {
     let size = 0;
@@ -27,7 +27,7 @@ async function body(req: IncomingMessage, signal: AbortSignal): Promise<unknown>
     const abort = () => fail(signal.reason);
     const data = (chunk: Buffer) => {
       size += chunk.length;
-      if (size > 16_384) fail(new ServiceError(413, 'body_too_large'));
+      if (size > maxBytes) fail(new ServiceError(413, 'body_too_large'));
       else chunks.push(chunk);
     };
     const end = () => {
@@ -41,6 +41,8 @@ async function body(req: IncomingMessage, signal: AbortSignal): Promise<unknown>
     if (signal.aborted) abort();
   });
 }
+export const duplicatedAuthorization = (req: IncomingMessage) =>
+  req.rawHeaders.filter((_, i) => i % 2 === 0 && req.rawHeaders[i]!.toLowerCase() === 'authorization').length > 1;
 export function parseQuestion(value: unknown): { pregunta: string; postId?: string; modo: Mode } {
   if (!record(value) || Object.keys(value).some((key) => !['pregunta', 'post_id', 'modo'].includes(key)) ||
       typeof value.pregunta !== 'string' || value.pregunta.trim().length < 2 || value.pregunta.length > 2000 ||
@@ -66,12 +68,10 @@ export async function handleExplore(req: IncomingMessage, res: ServerResponse, e
     if (!res.destroyed && !res.writableEnded) res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
   };
   try {
-    if (req.rawHeaders.filter((_, i) => i % 2 === 0 && req.rawHeaders[i]!.toLowerCase() === 'authorization').length > 1) {
-      throw new ServiceError(401, 'invalid_token');
-    }
+    if (duplicatedAuthorization(req)) throw new ServiceError(401, 'invalid_token');
     // Validate JWT via Identity before body processing, model access or SSE headers.
     const subject = await bounded(endpoint.authenticate(req.headers.authorization, signal), signal);
-    const input = parseQuestion(await body(req, signal));
+    const input = parseQuestion(await readBody(req, signal));
     await observeAssistant(observer, input.modo, input.pregunta, signal, async () => {
       const verify = endpoint.verify;
       if (input.modo === 'verificar' && !verify) throw new ServiceError(404, 'verify_disabled');

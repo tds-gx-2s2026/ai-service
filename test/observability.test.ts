@@ -15,6 +15,7 @@ import { createBedrockModel } from '../src/explore/bedrock.js';
 import { createExplorer } from '../src/explore/agent.js';
 import { createPostTools } from '../src/explore/post-tools.js';
 import { type ExploreEndpoint } from '../src/explore/endpoint.js';
+import type { NotesEndpoint } from '../src/notes/endpoint.js';
 import { createClaimExtractor, createVerifyBedrockModel } from '../src/verify/bedrock.js';
 import { createVerifier } from '../src/verify/orchestrator.js';
 import { createVerifyWorker, validateVerdict } from '../src/verify/worker.js';
@@ -61,7 +62,7 @@ const blank = () => ({ authenticate: vi.fn().mockResolvedValue('user'), explore:
 
 // Usa el router y los streams HTTP de Node con un transporte en memoria.
 function request(config: Config, telemetry: Telemetry, endpoint: ExploreEndpoint, payload: unknown,
-  path = '/ai/assistant/', method = 'POST', headers: Record<string, string> = {}) {
+  path = '/ai/assistant/', method = 'POST', headers: Record<string, string> = {}, notes?: NotesEndpoint) {
   let wire = '';
   const socket = new Duplex({ read() {}, write(chunk, _enc, cb) { wire += chunk.toString(); cb(); } }) as Socket;
   const req = new IncomingMessage(socket);
@@ -73,7 +74,7 @@ function request(config: Config, telemetry: Telemetry, endpoint: ExploreEndpoint
   const res = new ServerResponse(req);
   res.assignSocket(socket);
   const finished = once(res, 'finish').then(() => wire);
-  const { server } = createApp(config, endpoint, telemetry);
+  const { server } = createApp(config, endpoint, telemetry, notes);
   server.emit('request', req, res);
   return { finished, res, req, wire: () => wire };
 }
@@ -234,6 +235,15 @@ describe('contrato de observabilidad', () => {
     expect(http[1].attributes).toMatchObject({ 'http.route': 'unmatched', 'http.request.method': '_OTHER', 'http.response.status_code': 405 });
   });
 
+  it('etiqueta POST /ai/notes/draft con su propia ruta', async () => {
+    const { config, telemetry, exporters } = start();
+    const notes = { authenticate: vi.fn().mockResolvedValue('user'), draft: vi.fn().mockResolvedValue({
+      draft_id: 'b'.repeat(24), post_id: id, texto: 'Texto de la nota de contexto.', fuentes: [], expira_en: '2026-11-28T00:00:00.000Z' }) };
+    await request(config, telemetry, blank(), { verificacion_id: '0f8fad5b-d9cb-469f-a165-70867728950e' }, '/ai/notes/draft', 'POST', {}, notes).finished;
+    await telemetry.flush();
+    const server = exporters.grafana.getFinishedSpans().find(s => s.kind === SpanKind.SERVER)!;
+    expect(server.attributes).toMatchObject({ 'http.route': '/ai/notes/draft', 'http.response.status_code': 201 });
+  });
   it('hereda la decisión remota y aplica el sampler de raíz con Langfuse apagado', async () => {
     const { config, telemetry, exporters, stdout } = start({ ...base, OTEL_TRACES_SAMPLER_ARG: '0' });
     for (const traceparent of [parent.slice(0, -2) + '00', 'inválido', parent]) {
