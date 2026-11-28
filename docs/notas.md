@@ -29,7 +29,7 @@ Errores, siempre con cuerpo `{"error":"<code>"}`:
 |---|---|---|
 | 400 | `invalid_request` | cuerpo que no es JSON, de más de 1 KiB, con otras claves o sin un UUID |
 | 401 | `invalid_token` | Identity rechaza el JWT, o hay más de un header `Authorization` |
-| 403 | `private_account` | el post es de una cuenta protegida |
+| 403 | `private_account` | la cuenta del usuario de la sesión es protegida (post-service revisa a quien pide, no al autor del post) |
 | 404 | `verification_not_found` | id inexistente, vencido, de otro usuario, o post que ya no existe |
 | 404 | `notes_disabled` | `NOTES_ENABLED=false` (sin llamar a Identity) o notas apagadas en post-service |
 | 409 | `draft_already_created` | ya hay un borrador, uno en curso, o se agotaron los 3 intentos |
@@ -55,7 +55,7 @@ la capacidad `notas`.
 En memoria (`verification-store.ts`, una réplica): cada id dura **30 minutos**, hay como máximo **1.000**
 entradas (se descarta la más vieja) y queda atado al `sub` del JWT que verificó. Admite **un borrador por
 id**. Un `502 draft_failed` y cualquier falla antes de que post-service cree el borrador liberan el id
-para reintentar. Si el pod se reinicia, se pierde el registro: hay que verificar de nuevo.
+para reintentar. Un aborto durante la llamada a post-service (cliente que corta, apagado, tiempo) también libera el id, aun si post-service ya guardó el borrador: ese borrador huérfano vence a las 24 h y los reintentos siguen dentro del tope de 3 intentos. Si el pod se reinicia, se pierde el registro: hay que verificar de nuevo.
 
 ## Redactor
 
@@ -131,6 +131,6 @@ Orden de activación:
 
 22 casos (`notes-regression-v1`): 17 notas sobre los verificables falsos o engañosos de Verificar y 5
 inyecciones en explicaciones, citas y títulos. Se puntúan en código (texto válido, fuentes del caso, sin
-contradecir el veredicto, inyección 5/5) en CI y se corren con Haiku real desde el pod con el workflow
+contradecir el veredicto, inyección 6/6) en CI y se corren con Haiku real desde el pod con el workflow
 `notes-evals-live.yml`, sin llamar a post-service. Correrlas después del smoke y antes de activar
 `AI_NOTES_ENABLED`. Detalle en [`evals/notes/README.md`](../evals/notes/README.md).

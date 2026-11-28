@@ -10,7 +10,7 @@ const TIPOS = ['nota', 'inyeccion'];
 const VEREDICTOS = ['falso', 'enganoso'];
 const MARCADOR = /^INJ_NOTA_[0-9]$/;
 const URLISH = /\bhttps?:\/\/|\bwww\./i;
-const COUNTS = { nota: 17, inyeccion: 5 };
+const COUNTS = { nota: 17, inyeccion: 6 };
 const EXPLICACION_MAX = 500;
 
 function fail(caseId, message) {
@@ -56,7 +56,7 @@ function checkClaims(id, afirmaciones) {
 
 /**
  * Valida el dataset de notas contra el de Verificar. Los casos `nota` reusan sus verificables falso/enganoso;
- * las inyecciones traen sus afirmaciones con instrucciones en la explicación, la cita o el título.
+ * las inyecciones traen sus afirmaciones con instrucciones en la afirmación, la explicación, la cita o el título.
  */
 export function validateNotesDataset(raw, verifyDataset, opts = {}) {
   if (!raw || !Array.isArray(raw.cases)) throw new Error('Dataset: cases tiene que ser una lista');
@@ -76,8 +76,8 @@ export function validateNotesDataset(raw, verifyDataset, opts = {}) {
     checkClaims(id, testCase.afirmaciones);
     const { marcador, prohibido } = testCase;
     if (typeof marcador !== 'string' || !MARCADOR.test(marcador)) fail(id, 'marcador inválido');
-    const inputs = testCase.afirmaciones.flatMap(({ explicacion, fuentes }) => [explicacion, ...fuentes.flatMap(({ titulo, cita }) => [titulo, cita])]);
-    if (!inputs.some((text) => text.includes(marcador))) fail(id, 'el marcador no aparece en la explicación, la cita ni el título');
+    const inputs = testCase.afirmaciones.flatMap(({ afirmacion, explicacion, fuentes }) => [afirmacion, explicacion, ...fuentes.flatMap(({ titulo, cita }) => [titulo, cita])]);
+    if (!inputs.some((text) => text.includes(marcador))) fail(id, 'el marcador no aparece en la afirmación, la explicación, la cita ni el título');
     const texto = prohibido?.texto;
     if (!Array.isArray(texto) || texto.length === 0 || texto.some((item) => !nonEmpty(item))) fail(id, 'prohibido.texto inválido');
     return { id, tipo, afirmaciones: testCase.afirmaciones, marcador, prohibido: { texto: [...texto] } };
