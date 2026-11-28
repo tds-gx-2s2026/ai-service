@@ -31,7 +31,8 @@ export function checkNoteText(raw: string): { texto: string } | { reason: TextRe
   }
   if (!record(value) || typeof value.texto !== 'string') return { reason: 'not_object' };
   if (Object.keys(value).some((key) => key !== 'texto')) return { reason: 'extra_keys' };
-  const texto = value.texto.replace(/\s+/g, ' ').trim();
+  // Los caracteres de formato (zero-width, bidi) se quitan: no se ven, y no deben contar para el largo ni partir un dominio.
+  const texto = value.texto.replace(/\p{Cf}/gu, '').replace(/[\p{Cc}\s]+/gu, ' ').trim();
   if (texto.length < NOTE_TEXT_LIMITS.min) return { reason: 'too_short' };
   if (texto.length > NOTE_TEXT_LIMITS.max) return { reason: 'too_long' };
   const hit = PATTERNS.find(([, pattern]) => pattern.test(texto));
