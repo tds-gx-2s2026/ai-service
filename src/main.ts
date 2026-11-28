@@ -5,6 +5,7 @@ import { createExplorer } from './explore/agent.js';
 import { createAuthenticator } from './explore/auth.js';
 import { createBedrockModel } from './explore/bedrock.js';
 import { createPostTools } from './explore/post-tools.js';
+import { createFeedbackSigner } from './explore/feedback.js';
 import { createApp, shutdown } from './server.js';
 import { createClaimExtractor, createVerifyBedrockModel } from './verify/bedrock.js';
 import { createDailySearchBudget } from './verify/budget.js';
@@ -30,6 +31,11 @@ const usage = (metric: { inputTokens: number; outputTokens: number; latencyMs: n
 const budget = config.verify ? createDailySearchBudget(config.verify.dailySearches) : undefined;
 const endpoint = config.explore ? {
   completed: scores?.completed,
+  feedback: {
+    signer: createFeedbackSigner(),
+    ...(scores ? { submit: scores.feedback } : {}),
+    ...(telemetry ? { count: (mode: 'explorar' | 'verificar', value: 'positivo' | 'negativo') => telemetry.assistant.metrics.feedback.add(1, { mode, value }) } : {}),
+  },
   authenticate: createAuthenticator(config.explore.identityUrl),
   explore: createExplorer(
     createBedrockModel(config.explore.region, config.explore.modelId, undefined, usage),

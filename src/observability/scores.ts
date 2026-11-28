@@ -33,7 +33,7 @@ export function createJudge(region: string, modelId: string, client = new Bedroc
   };
 }
 
-type Score = { name: 'citas_validas' | 'fidelidad'; value: number; dataType: 'BOOLEAN' | 'NUMERIC'; comment?: string };
+type Score = { id?: string; name: 'citas_validas' | 'fidelidad' | 'feedback'; value: number; dataType: 'BOOLEAN' | 'NUMERIC'; comment?: string };
 export function createScores(config: LangfuseConfig, rate: number, judge: ReturnType<typeof createJudge>,
   metrics: Instruments, logger: AppLogger, fetcher = fetch) {
   const stopping = new AbortController();
@@ -69,6 +69,10 @@ export function createScores(config: LangfuseConfig, rate: number, judge: Return
         content(span, 'output', score);
         await post(traceId, { name: 'fidelidad', dataType: 'NUMERIC', value: score.value, comment: mask(score.comment).slice(0, 200) });
       }));
+    },
+    /** Voto 👍/👎 (udesa-x#323). El id fijo hace que un segundo voto de la misma consulta reemplace al primero. */
+    feedback(traceId: string, value: 'positivo' | 'negativo') {
+      submit('feedback', () => post(traceId, { id: `feedback-${traceId}`, name: 'feedback', dataType: 'BOOLEAN', value: value === 'positivo' ? 1 : 0 }));
     },
     drain() { stopping.abort(); },
     // Con Langfuse colgado, un POST dura hasta 3 s: se espera 1 s y queda tiempo para vaciar el SDK y los logs.
