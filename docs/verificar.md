@@ -2,7 +2,7 @@
 
 Primera entrega (MVP) del modo Verificar de la Propuesta IA v2. Decisiones en
 [ADR 0014](https://github.com/tds-gx-2s2026/udesa-x/blob/main/docs/adr/0014-verificar-con-modo-explicito-y-workers-aislados.md).
-Fuera de alcance: resumen, caché de verificaciones (`claim_checks`) y notas de contexto.
+Fuera de alcance: resumen y caché de verificaciones (`claim_checks`).
 
 ## Contrato
 
@@ -11,6 +11,8 @@ Mismo endpoint privado que Explorar: `POST /ai/assistant`, ahora con `modo` opci
 ```json
 { "pregunta": "¿Es verdad que se suspendió el parcial?", "post_id": "opcional", "modo": "verificar" }
 ```
+
+Con `post_id`, las afirmaciones se extraen **sólo del texto del post**: la `pregunta` no agrega afirmaciones. Sin `post_id`, se extraen de la `pregunta`.
 
 Sin `modo` (o con `"explorar"`) el comportamiento de Explorar no cambia. Con `"verificar"` y la
 función apagada, responde `404 {"error":"verify_disabled"}` antes de abrir el stream.
@@ -28,7 +30,8 @@ El stream SSE emite `progreso` (`buscando`, `pensando`, `verificando`, `finaliza
     "explicacion": "texto plano, sin URLs, dominios, mails ni teléfonos",
     "fuentes": [{ "url": "https://…", "titulo": "…", "cita": "fragmento textual de la página" }]
   }],
-  "aviso": "opcional"
+  "aviso": "opcional",
+  "verificacion_id": "opcional"
 }
 ```
 
@@ -37,11 +40,13 @@ veces, o la web no estuvo disponible (tope agotado o Tavily caído). Hay `aviso`
 las afirmaciones quedan sin verificar, cuando el post es de una cuenta protegida, no existe, no tiene
 afirmaciones verificables o se agotó el tope diario.
 
+`verificacion_id` (UUID) aparece sólo con `post_id`, `NOTES_ENABLED=true` y al menos un veredicto `falso`/`enganoso`; sirve para pedir una nota de contexto (ver [Notas](notas.md)) durante 30 minutos, sólo con el mismo usuario.
+
 ## Flujo y aislamiento (regla de dos)
 
 1. Con `post_id`, `post-source.ts` lee el post con el JWT del usuario y exige que el autor sea una
    cuenta pública (`GET /profiles/:id` → `isPrivate: false`). Si no, nada sale a la web.
-2. El extractor (una llamada a Haiku **sin herramientas**) devuelve hasta 3 afirmaciones.
+2. El extractor (una llamada a Haiku **sin herramientas**) devuelve hasta 3 afirmaciones. Con `post_id` recibe **sólo el texto del post**: la `pregunta` no agrega afirmaciones. Sin `post_id`, recibe la `pregunta`.
 3. Un worker por afirmación, en paralelo. Cada worker recibe **sólo** `{afirmacion, fecha_actual}` y
    tiene `web_search` y `web_fetch`. `web_fetch` acepta únicamente URLs de un `web_search` del mismo
    worker. Cada URL se valida contra la allowlist en código (`allowlist.ts`).
@@ -82,10 +87,10 @@ su auditoría (`event: "validation"`).
 
 ## Evals
 
-60 casos sobre páginas grabadas (verificables, sin evidencia e inyecciones), puntuados en CI y corridos
+61 casos (`verify-regression-v2`) sobre páginas grabadas (verificables, sin evidencia, inyecciones y aislamiento de la pregunta), puntuados en CI y corridos
 con Haiku real desde el pod con el workflow `verify-evals-live.yml`. Correrlas después del smoke y antes
 de activar `AI_VERIFY_ENABLED`. Detalle en [`evals/verify/README.md`](../evals/verify/README.md).
 
 ## Pendiente
 
-Caché de verificaciones, notas de contexto, observabilidad en Langfuse, y la app (#286).
+Caché de verificaciones, observabilidad en Langfuse, y la app (#286).

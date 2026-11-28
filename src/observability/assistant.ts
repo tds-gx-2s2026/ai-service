@@ -7,7 +7,7 @@ import type { Instruments } from './metrics.js';
 import { observationText } from './privacy.js';
 
 export type Result = ExploreOutput | VerifyOutput;
-export type Mode = Result['tipo'] | 'judge';
+export type Mode = Result['tipo'] | 'judge' | 'notas';
 export interface AssistantOptions { model: string; capture: boolean; metrics: Instruments }
 export type Completed = (question: string, result: Result, valid: boolean) => void;
 interface Consultation extends AssistantOptions { mode: Result['tipo']; tools: number; invalid: boolean }

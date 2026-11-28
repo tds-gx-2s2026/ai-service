@@ -55,6 +55,13 @@ spec:
                   name: ai-service-tavily
                   key: api-key
                   optional: true
+            # Notas (#285). Clave dedicada, mismo valor que CONTEXT_NOTES_API_KEY de post-service. Opcional mientras NOTES_ENABLED sea false.
+            - name: CONTEXT_NOTES_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: ai-service-context-notes
+                  key: api-key
+                  optional: true
           lifecycle:
             preStop:
               exec:

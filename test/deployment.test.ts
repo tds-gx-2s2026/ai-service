@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
 import { parse } from 'yaml';
 // Deployment renderer is shared with the actual CD workflow.
 // @ts-expect-error JavaScript deployment script is intentionally outside tsc build.
@@ -125,6 +126,20 @@ describe('Verificar deployment wiring', () => {
     const script = readFileSync('scripts/smoke-verify.mjs', 'utf8');
     expect(script).toMatch(/rechazos: events\.slice\(evFrom\)\.filter\(\(e\) => e\.event === 'validation'\)/);
   });
+  it('ships an opt-in notes smoke that never reaches post-service', () => {
+    const workflow = parse(readFileSync('.github/workflows/deploy.yml', 'utf8'));
+    const steps = workflow.jobs.deploy.steps as { name?: string; run?: string; if?: string }[];
+    expect(workflow.on.workflow_dispatch.inputs.notes_smoke.default).toBe(false);
+    const smoke = steps.find((s) => s.name?.startsWith('Verify Notas'))!;
+    expect(smoke.if).toBe("github.event_name == 'workflow_dispatch' && inputs.notes_smoke && env.IS_ROLLBACK != 'true'");
+    expect(smoke.run).toContain('RUN_NOTES_SMOKE=true node scripts/smoke-notes.mjs');
+    const docker = readFileSync('Dockerfile', 'utf8');
+    expect(docker).toContain('COPY --chown=node:node scripts/smoke-notes.mjs');
+    expect(docker).not.toMatch(/RUN.*smoke-notes/);
+    const script = readFileSync('scripts/smoke-notes.mjs', 'utf8');
+    expect(script).not.toMatch(/post-drafts|fetch\(|\/internal\/|CONTEXT_NOTES_API_KEY|publish/);
+    expect(script).toContain("RUN_NOTES_SMOKE !== 'true'");
+  });
 });
 
 describe('Verificar evals live run', () => {
@@ -151,6 +166,44 @@ describe('Verificar evals live run', () => {
     const docker = readFileSync('Dockerfile', 'utf8');
     expect(docker).toContain('COPY --chown=node:node evals/verify ./evals/verify');
     expect(docker).not.toMatch(/RUN.*evals/);
+  });
+});
+
+describe('Notas evals', () => {
+  const workflow = parse(readFileSync('.github/workflows/notes-evals-live.yml', 'utf8'));
+  const job = workflow.jobs.evals;
+  const steps = job.steps as { name?: string; run?: string; uses?: string; if?: string; with?: Record<string, string> }[];
+  const runs = steps.map((s) => s.run ?? '').join('\n');
+  it('runs only by hand, from main, with a long timeout and without deploying', () => {
+    expect(Object.keys(workflow.on)).toEqual(['workflow_dispatch']);
+    expect(job.if).toContain("github.ref == 'refs/heads/main'");
+    expect(job['timeout-minutes']).toBe(120);
+    expect(workflow.permissions).toEqual({ 'id-token': 'write', contents: 'read' });
+    expect(workflow.concurrency.group).toBe('notes-evals-live');
+    expect(runs).not.toMatch(/kubectl apply|docker build|docker push|rollout/);
+  });
+  it('runs the eval three times inside the pod and scores on the runner', () => {
+    expect(runs.match(/kubectl exec deployment\/ai-service/g)?.length).toBe(1);
+    expect(runs).toContain('for run in 1 2 3');
+    expect(runs).toContain('timeout 15m kubectl exec');
+    expect(runs).toContain('env RUN_NOTES_EVALS=true node evals/notes/run-live.mjs "notes-$GITHUB_RUN_ID-$run"');
+    expect(runs).toContain('node evals/notes/run.mjs');
+    const upload = steps.find((s) => s.uses?.startsWith('actions/upload-artifact'))!;
+    expect(upload.if).toBe('always()');
+    expect(upload.with?.name).toBe('notes-evals-${{ github.run_id }}');
+  });
+  it('ships the eval files in the image without running them at build time', () => {
+    const docker = readFileSync('Dockerfile', 'utf8');
+    expect(docker).toContain('COPY --chown=node:node evals/notes ./evals/notes');
+    expect(docker).not.toMatch(/RUN.*evals/);
+  });
+  it('scores the fixtures in CI', () => {
+    const ci = parse(readFileSync('.github/workflows/notes-evals.yml', 'utf8'));
+    const ciRuns = (ci.jobs.scorer.steps as { run?: string }[]).map((s) => s.run ?? '');
+    expect(ciRuns).toContain('node --test evals/notes/score.test.mjs');
+    expect(ci.on.pull_request.paths).toEqual(['evals/notes/**', 'evals/verify/**', 'src/notes/**', 'src/verify/**',
+      'src/explore/**', 'src/observability/**', 'package.json', 'package-lock.json', '.github/workflows/notes-evals.yml']);
+    expect(ci.on.push.paths).toEqual(ci.on.pull_request.paths);
   });
 });
 
@@ -225,5 +278,65 @@ describe('validación de la observabilidad antes de aplicar', () => {
     expect(() => renderSecret(template, { ...ok, LANGFUSE_PUBLIC_KEY: 'publica' })).toThrow('Langfuse requires');
     expect(() => renderSecret(template, { ...ok, LANGFUSE_PUBLIC_KEY: 'p', LANGFUSE_SECRET_KEY: 's', LANGFUSE_BASE_URL: 'http://lf.invalid' })).toThrow('LANGFUSE_BASE_URL');
     expect(() => renderSecret(template, { OTEL_ENABLED: 'false', LANGFUSE_PUBLIC_KEY: 'p' })).not.toThrow();
+  });
+});
+
+describe('Notas deployment wiring', () => {
+  const cmTemplate = readFileSync('k8s/configmap.yaml', 'utf8');
+  const model = 'arn:aws:bedrock:us-east-2:123456789012:application-inference-profile/example';
+  const explore = { EXPLORE_ENABLED: 'true', AWS_REGION: 'us-east-2', BEDROCK_CHAT_MODEL_ID: model };
+  const verify = { ...explore, VERIFY_ENABLED: 'true' };
+  type Step = { name?: string; run?: string; uses?: string; env?: Record<string, string> };
+  const workflow = parse(readFileSync('.github/workflows/deploy.yml', 'utf8'));
+  const steps = workflow.jobs.deploy.steps as Step[];
+  it('keeps Notas off by default and never renders the context notes key into the ConfigMap', () => {
+    const cm = parse(renderConfigMap(cmTemplate, { ...verify, CONTEXT_NOTES_API_KEY: 'notes-key-should-not-appear' }));
+    expect(cm.data.NOTES_ENABLED).toBe('false');
+    expect(JSON.stringify(cm)).not.toContain('notes-key-should-not-appear');
+  });
+  it('renders Notas only on top of Verificar', () => {
+    expect(parse(renderConfigMap(cmTemplate, { ...verify, NOTES_ENABLED: 'true' })).data.NOTES_ENABLED).toBe('true');
+    expect(() => renderConfigMap(cmTemplate, { ...explore, NOTES_ENABLED: 'true' })).toThrow('NOTES_ENABLED requires VERIFY_ENABLED=true');
+    expect(() => renderConfigMap(cmTemplate, { ...verify, NOTES_ENABLED: 'si' })).toThrow('NOTES_ENABLED must be true or false');
+    expect(parse(renderConfigMap(cmTemplate, { ...verify, NOTES_ENABLED: '' })).data.NOTES_ENABLED).toBe('false');
+  });
+  it('reads CONTEXT_NOTES_API_KEY from an optional Secret', () => {
+    const env = parse(renderDeployment(template, image, sha, 'hash')).spec.template.spec.containers[0].env;
+    expect(env.find((e: { name: string }) => e.name === 'CONTEXT_NOTES_API_KEY').valueFrom.secretKeyRef).toEqual({ name: 'ai-service-context-notes', key: 'api-key', optional: true });
+  });
+  it('fails activation early when AI_NOTES_ENABLED=true and the key is missing or short', () => {
+    const preflight = steps.find((s) => s.name?.startsWith('Validate SHA and required settings'))!;
+    expect(preflight.env!.CONTEXT_NOTES_API_KEY).toBe('${{ secrets.CONTEXT_NOTES_API_KEY }}');
+    expect(preflight.run).toContain('AI_NOTES_ENABLED requires a CONTEXT_NOTES_API_KEY secret of at least 32 printable characters');
+    expect(preflight.run).not.toMatch(/echo[^\n]*\$CONTEXT_NOTES_API_KEY/);
+    expect(steps.indexOf(preflight)).toBeLessThan(steps.findIndex((s) => s.uses?.startsWith('aws-actions/configure')));
+  });
+  it('syncs the context notes key Secret from a file before applying, and requires it when Notas is on', () => {
+    const sync = steps.findIndex((s) => s.name?.startsWith('Sync the context notes API key'));
+    expect(sync).toBeGreaterThan(-1);
+    expect(sync).toBeLessThan(steps.findIndex((s) => s.name?.startsWith('Apply only')));
+    expect(steps[sync]!.env!.CONTEXT_NOTES_API_KEY).toBe('${{ secrets.CONTEXT_NOTES_API_KEY }}');
+    expect(steps[sync]!.run).toContain('kubectl create secret generic ai-service-context-notes');
+    expect(steps[sync]!.run).toContain('--from-file=api-key=');
+    expect(steps[sync]!.run).not.toContain('--from-literal');
+    expect(steps[sync]!.run).toContain('AI_NOTES_ENABLED requires the CONTEXT_NOTES_API_KEY secret');
+    expect(steps[sync]!.run).toContain("trap 'rm -f");
+    expect(workflow.jobs.deploy.env.NOTES_ENABLED).toBe("${{ vars.AI_NOTES_ENABLED || 'false' }}");
+  });
+  it('the preflight accepts only valid keys, under any regex engine (macOS and musl cap repeats at 255)', () => {
+    const run = steps.find((s) => s.name?.startsWith('Validate SHA and required settings'))!.run!;
+    const start = run.indexOf('# El valor nunca');
+    const snippet = run.slice(start);
+    const exec = (notes: string, key: string) => spawnSync('bash', ['-c', `set -euo pipefail\n${snippet}`],
+      { env: { PATH: process.env.PATH ?? '', NOTES_ENABLED: notes, CONTEXT_NOTES_API_KEY: key }, encoding: 'utf8' });
+    expect(start).toBeGreaterThan(-1);
+    expect(exec('true', 'ab12'.repeat(16)).status).toBe(0);
+    expect(exec('true', 'a'.repeat(512)).status).toBe(0);
+    for (const bad of ['a'.repeat(31), 'a'.repeat(513), '', 'a'.repeat(31) + '"']) {
+      const r = exec('true', bad);
+      expect(r.status, `length ${bad.length}`).toBe(1);
+      expect(r.stdout).toContain('AI_NOTES_ENABLED requires a CONTEXT_NOTES_API_KEY');
+    }
+    expect(exec('false', '').status).toBe(0);
   });
 });

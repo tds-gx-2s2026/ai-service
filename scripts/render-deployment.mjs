@@ -33,6 +33,9 @@ export function renderConfigMap(template, env) {
   const verify = env.VERIFY_ENABLED || 'false';
   if (!['true', 'false'].includes(verify)) throw new Error('VERIFY_ENABLED must be true or false');
   if (verify === 'true' && enabled !== 'true') throw new Error('VERIFY_ENABLED requires EXPLORE_ENABLED=true');
+  const notes = env.NOTES_ENABLED || 'false';
+  if (!['true', 'false'].includes(notes)) throw new Error('NOTES_ENABLED must be true or false');
+  if (notes === 'true' && verify !== 'true') throw new Error('NOTES_ENABLED requires VERIFY_ENABLED=true');
   const searches = env.VERIFY_DAILY_SEARCHES || '200';
   if (!/^\d{1,5}$/.test(searches)) throw new Error('VERIFY_DAILY_SEARCHES must be an integer');
   const otel = env.OTEL_ENABLED || 'false';
@@ -40,9 +43,10 @@ export function renderConfigMap(template, env) {
   const judge = env.AI_JUDGE_SAMPLE_RATE || '0';
   if (!/^(?:0(?:\.\d+)?|1(?:\.0+)?)$/.test(judge)) throw new Error('AI_JUDGE_SAMPLE_RATE must be a number between 0 and 1');
   // TAVILY_API_KEY nunca va al ConfigMap: llega desde el Secret ai-service-tavily.
+  // CONTEXT_NOTES_API_KEY nunca va al ConfigMap: llega desde el Secret ai-service-context-notes.
   cm.data = { ...cm.data, EXPLORE_ENABLED: enabled, BEDROCK_REGION: region, BEDROCK_CHAT_MODEL_ID: modelId,
     OTEL_ENABLED: otel, AI_JUDGE_SAMPLE_RATE: judge,
-    VERIFY_ENABLED: verify, VERIFY_DAILY_SEARCHES: searches,
+    VERIFY_ENABLED: verify, VERIFY_DAILY_SEARCHES: searches, NOTES_ENABLED: notes,
     IDENTITY_SERVICE_URL: 'http://identity-service:8080', POST_SERVICE_URL: 'http://post-service:3000' };
   return stringify(cm);
 }

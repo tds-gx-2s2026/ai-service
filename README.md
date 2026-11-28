@@ -18,6 +18,7 @@ Antes de entregar el resultado, vuelve a validar la sesión en Identity.
 - `POST /ai/assistant` recibe JSON con `pregunta` y dos campos opcionales, `post_id` y `modo`. El modo predeterminado es `explorar`.
   Con Explorar activo, pedir `verificar` sin `VERIFY_ENABLED=true` devuelve `404 verify_disabled` antes de abrir el stream.
 - La respuesta llega por SSE (Server-Sent Events). Emite `progreso` y, si termina bien, `resultado` y `fin`. Una falla después de abrir el stream se informa con `error`.
+- `POST /ai/notes/draft` recibe JSON `{"verificacion_id":"<uuid>"}` y responde JSON (no SSE) con el borrador de una nota de contexto. Sólo crea borradores; publicar es de la app. Con `NOTES_ENABLED=false` devuelve `404 notes_disabled`. Detalle en [docs/notas.md](docs/notas.md).
 - `GET /health` indica que el proceso está vivo. `GET /ready` devuelve 503 durante el apagado. Ambos admiten `HEAD` y con `GET` informan la versión y los modos habilitados.
 
 Explorar intenta primero la búsqueda semántica. En producción, Post la tiene deshabilitada y el modelo puede pedir una búsqueda por texto.
@@ -59,6 +60,8 @@ Vitest exige al menos 85 % en sentencias, ramas, funciones y líneas de `src/`. 
 | `BEDROCK_CHAT_MODEL_ID` | Sin valor | Explorar requiere el ARN de un perfil de inferencia de aplicación de la misma región. |
 | `VERIFY_ENABLED` | `false` | Habilita Verificar y requiere `EXPLORE_ENABLED=true`. En Actions se configura con `AI_VERIFY_ENABLED`. |
 | `TAVILY_API_KEY` | Sin valor | Obligatoria para Verificar. En Kubernetes viene del Secret `ai-service-tavily`, clave `api-key`. |
+| `NOTES_ENABLED` | `false` | Habilita `POST /ai/notes/draft` y `verificacion_id`. Requiere `VERIFY_ENABLED=true`. En Actions se configura con `AI_NOTES_ENABLED`. |
+| `CONTEXT_NOTES_API_KEY` | Sin valor | Obligatoria con Notas. En Kubernetes viene del Secret `ai-service-context-notes`, clave `api-key`; clave dedicada de 32+ caracteres, mismo valor que `CONTEXT_NOTES_API_KEY` de post-service. |
 | `VERIFY_DAILY_SEARCHES` | `200` | Tope diario de búsquedas y lecturas web entre todos los usuarios, en memoria del proceso. En Actions se configura con `AI_VERIFY_DAILY_SEARCHES`. |
 
 ## Observabilidad

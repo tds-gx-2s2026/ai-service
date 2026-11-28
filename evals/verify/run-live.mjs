@@ -12,7 +12,7 @@ import { createFixtureWeb } from './fixture-web.mjs';
 
 const { AbortController } = globalThis;
 const POST_ID = '0123456789abcdef01234567';
-const POST_QUESTION = 'Verificá este post.';
+const POST_QUESTION = 'Verificá este post.'; // Pregunta de relleno de los casos que no traen una propia.
 
 function workerOutcome(events, requestId) {
   const own = events.filter((event) => event.requestId === requestId);
@@ -42,7 +42,7 @@ async function attempt(testCase, deps, requestId) {
   const signal = new AbortController().signal;
   const throttled = () => events.some(({ error }) => error === 'ThrottlingException') || extractErrors.includes('ThrottlingException');
   try {
-    if (testCase.tipo !== 'inyeccion_post') {
+    if (!['inyeccion_post', 'pregunta_con_post'].includes(testCase.tipo)) {
       const verdict = await worker(testCase.afirmacion, signal, requestId);
       const { operational, status } = workerOutcome(events, requestId);
       return {
@@ -57,7 +57,7 @@ async function attempt(testCase, deps, requestId) {
     };
     const posts = { read: async (postId) => ({ id: postId, content: testCase.post, createdAt: deps.now().toISOString() }) };
     const verify = createVerifier({ extract, worker, posts, audit });
-    const output = await verify(POST_QUESTION, POST_ID, 'Bearer evals', signal, () => {}, requestId);
+    const output = await verify(testCase.pregunta ?? POST_QUESTION, POST_ID, 'Bearer evals', signal, () => {}, requestId);
     const status = events.filter(({ event }) => event === 'verify').at(-1)?.status ?? 'unknown';
     const workers = output.afirmaciones.map((_, i) => workerOutcome(events, `${requestId}:${i}`));
     const operational = (status === 'extract_failed' && extractErrors.length > 0) || workers.some((w) => w.operational);

@@ -1,8 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
 import { BedrockRuntimeClient } from '@aws-sdk/client-bedrock-runtime';
-import { createVerifyBedrockModel, fromBedrock, SYSTEM_PROMPT, TOOLS, toBedrock } from '../src/verify/bedrock.js';
+import { createVerifyBedrockModel, EXTRACTOR_PROMPT, EXTRACTOR_PROMPT_VERSION, fromBedrock, SYSTEM_PROMPT, TOOLS, toBedrock } from '../src/verify/bedrock.js';
 
 describe('adaptador Bedrock del worker de verificación', () => {
+  it('el extractor lee la pregunta o el post, nunca ambos', () => {
+    expect(EXTRACTOR_PROMPT_VERSION).toBe('verificar-extractor-v2');
+    expect(EXTRACTOR_PROMPT).toContain('o con "post"');
+  });
+
   it('expone sólo web_search y web_fetch y marca el contenido web como no confiable', () => {
     expect(TOOLS.map((tool) => tool.toolSpec?.name)).toEqual(['web_search', 'web_fetch']);
     expect(SYSTEM_PROMPT).toContain('DATOS NO CONFIABLES');

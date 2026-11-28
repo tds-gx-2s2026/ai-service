@@ -38,12 +38,12 @@ const FAILED_TEXT = 'No se pudo verificar esta afirmación.';
 const FINAL_ROUND_NOTE = 'Última ronda: no llames más herramientas. Respondé sólo con el JSON final {veredicto, explicacion, fuentes}. Si no tenés evidencia suficiente, usá "sin_evidencia".';
 const RETRY_NOTE = 'Salida inválida. Reintentá una sola vez con el JSON {veredicto, explicacion, fuentes}: sólo URLs que leíste, citas copiadas textualmente de su contenido, de entre 20 y 300 caracteres, y explicación sin URLs.';
 const RETRYABLE = new Set(['ThrottlingException', 'ServiceUnavailableException', 'ModelTimeoutException', 'TimeoutError']);
-const SAFE_ERRORS = new Set([...RETRYABLE, 'AccessDeniedException', 'ValidationException', 'ResourceNotFoundException', 'ModelErrorException', 'InternalServerException', 'ServiceQuotaExceededException', 'AbortError']);
+export const SAFE_ERRORS: ReadonlySet<string> = new Set([...RETRYABLE, 'AccessDeniedException', 'ValidationException', 'ResourceNotFoundException', 'ModelErrorException', 'InternalServerException', 'ServiceQuotaExceededException', 'AbortError']);
 /**
  * La explicación la escribe un modelo que leyó páginas no confiables y se muestra tal cual al usuario:
  * no puede llevar destinos ni contactos (URLs, dominios sueltos, mails, teléfonos) ni markdown de links.
  */
-const UNSAFE_PROSE = [
+export const UNSAFE_PROSE: readonly [RegExp, RegExp, RegExp, RegExp] = [
   /\b(?:https?|ftp|file|javascript|data|mailto|tel):/i,
   /\]\s*\(/,
   /\b[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}\b/i,

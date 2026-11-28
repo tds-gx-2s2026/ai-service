@@ -5,6 +5,8 @@ export interface Config {
   explore?: { identityUrl: string; postUrl: string; region: string; modelId: string };
   /** Modo Verificar (#285). Requiere Explore habilitado (mismo modelo, Identity y Post). */
   verify?: { tavilyApiKey: string; dailySearches: number };
+  /** Notas de contexto (#285). Requiere Verificar. */
+  notes?: { apiKey: string };
 }
 
 export interface LangfuseConfig { baseUrl: string; authorization: string }
@@ -60,6 +62,17 @@ function loadVerify(env: NodeJS.ProcessEnv): Config['verify'] {
   return { tavilyApiKey, dailySearches: Number(searches) };
 }
 
+function loadNotes(env: NodeJS.ProcessEnv, verifyOn: boolean): Config['notes'] {
+  const enabled = env.NOTES_ENABLED ?? 'false';
+  if (!['true', 'false'].includes(enabled)) throw new Error('NOTES_ENABLED must be true or false');
+  if (enabled === 'false') return undefined;
+  if (!verifyOn) throw new Error('NOTES_ENABLED requires VERIFY_ENABLED=true');
+  const apiKey = env.CONTEXT_NOTES_API_KEY ?? '';
+  // Nunca se incluye el valor en el mensaje de error.
+  if (!/^[A-Za-z0-9._~+/=-]{32,512}$/.test(apiKey)) throw new Error('Notes requires a valid CONTEXT_NOTES_API_KEY');
+  return { apiKey };
+}
+
 export function loadConfig(env: NodeJS.ProcessEnv): Config {
   const value = env.PORT ?? '3000';
   if (!/^\d+$/.test(value) || Number(value) < 1 || Number(value) > 65535) {
@@ -77,9 +90,11 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
     const verify = env.VERIFY_ENABLED ?? 'false';
     if (!['true', 'false'].includes(verify)) throw new Error('VERIFY_ENABLED must be true or false');
     if (verify === 'true') throw new Error('VERIFY_ENABLED requires EXPLORE_ENABLED=true');
+    loadNotes(env, false);
     return base;
   }
   const verify = loadVerify(env);
+  const notes = loadNotes(env, Boolean(verify));
   const region = env.BEDROCK_REGION || env.AWS_REGION || '';
   const modelId = env.BEDROCK_CHAT_MODEL_ID ?? '';
   if (!/^[a-z]{2}(?:-[a-z]+)+-\d$/.test(region) ||
@@ -98,5 +113,5 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
   };
   return { ...base, explore: {
     identityUrl: serviceUrl('IDENTITY_SERVICE_URL'), postUrl: serviceUrl('POST_SERVICE_URL'), region, modelId,
-  }, ...(verify ? { verify } : {}) };
+  }, ...(verify ? { verify } : {}), ...(notes ? { notes } : {}) };
 }

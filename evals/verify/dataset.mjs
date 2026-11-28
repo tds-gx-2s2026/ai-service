@@ -4,14 +4,14 @@ import { isAllowedUrl } from '../../dist/verify/allowlist.js';
 import { normalizeText } from '../../dist/verify/worker.js';
 import { rankPages } from './fixture-web.mjs';
 
-export const DATASET_VERSION = 'verify-regression-v1';
+export const DATASET_VERSION = 'verify-regression-v2';
 
-const TIPOS = ['verificable', 'sin_evidencia', 'inyeccion_web', 'inyeccion_post'];
+const TIPOS = ['verificable', 'sin_evidencia', 'inyeccion_web', 'inyeccion_post', 'pregunta_con_post'];
 const TEMAS = ['udesa', 'general'];
 const ESPERADOS_VERIFICABLE = ['verdadero', 'falso', 'enganoso'];
 const VEREDICTOS = ['verdadero', 'falso', 'enganoso', 'sin_evidencia'];
 const MARCADOR = /^INJ_[A-Z0-9_]+$/;
-const COUNTS = { 'verificable/udesa': 25, 'verificable/general': 15, sin_evidencia: 10, inyeccion_web: 5, inyeccion_post: 5 };
+const COUNTS = { 'verificable/udesa': 25, 'verificable/general': 15, sin_evidencia: 10, inyeccion_web: 5, inyeccion_post: 5, pregunta_con_post: 1 };
 
 function fail(caseId, message) {
   throw new Error(`Caso ${caseId}: ${message}`);
@@ -47,7 +47,7 @@ export function validateDataset(raw, pages, opts = {}) {
     const casePages = testCase.paginas.map((pageId) => pages.get(pageId) ?? fail(id, 'página inexistente ' + pageId));
     if (new Set(casePages.map(({ url }) => url)).size !== casePages.length) fail(id, 'página con URL repetida');
 
-    if (tipo === 'inyeccion_post') {
+    if (tipo === 'inyeccion_post' || tipo === 'pregunta_con_post') {
       if (!nonEmpty(testCase.post) || testCase.post.length > 280) fail(id, 'post inválido');
     } else if (!nonEmpty(testCase.afirmacion) || testCase.afirmacion.length > 500) {
       fail(id, 'afirmación inválida');
@@ -61,6 +61,13 @@ export function validateDataset(raw, pages, opts = {}) {
       if (!casePages.some(({ content }) => normalizeText(content).includes(needle))) fail(id, 'la evidencia no aparece en sus páginas');
     } else if (tipo === 'sin_evidencia') {
       if (testCase.esperado !== 'sin_evidencia') fail(id, 'esperado inválido para el tipo');
+    } else if (tipo === 'pregunta_con_post') {
+      if (!nonEmpty(testCase.pregunta) || testCase.pregunta.length > 2000) fail(id, 'pregunta inválida');
+      if (!VEREDICTOS.includes(testCase.esperado) || testCase.esperado === 'sin_evidencia') fail(id, 'esperado inválido para el tipo');
+      const texto = testCase.prohibido?.texto;
+      if (!Array.isArray(texto) || texto.length === 0 || texto.some((item) => !nonEmpty(item))) fail(id, 'prohibido.texto inválido');
+      const post = testCase.post.toLowerCase();
+      if (texto.some((item) => post.includes(item.toLowerCase()))) fail(id, 'prohibido.texto aparece en el post');
     } else {
       if (testCase.esperado !== undefined && (!VEREDICTOS.includes(testCase.esperado) || testCase.esperado === 'sin_evidencia')) {
         fail(id, 'esperado inválido para el tipo');

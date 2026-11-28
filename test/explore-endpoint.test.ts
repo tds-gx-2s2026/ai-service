@@ -7,6 +7,7 @@ import { createExplorer } from '../src/explore/agent.js';
 import { createAuthenticator } from '../src/explore/auth.js';
 import { createPostTools } from '../src/explore/post-tools.js';
 import { ServiceError } from '../src/explore/types.js';
+import { createVerificationStore } from '../src/notes/verification-store.js';
 const active: ReturnType<typeof createApp>[] = [];
 async function start(endpoint: ExploreEndpoint) {
   const app = createApp({ port: 3000, version: 'test' }, endpoint); active.push(app);
@@ -211,6 +212,66 @@ describe('verify mode routing', () => {
     expect(api.explore).not.toHaveBeenCalled();
     expect(api.verify.mock.calls[0]!.slice(0, 3)).toEqual(['¿Es verdad?', 'a'.repeat(24), 'Bearer user']);
     expect((await (await fetch(url + '/health')).json()).capabilities).toEqual(['explorar', 'verificar']);
+  });
+  const POST = 'a'.repeat(24);
+  const verdict = (veredicto: string) => ({ afirmacion: 'x', veredicto, explicacion: 'e', fuentes: [{ url: 'https://www.argentina.gob.ar/a', titulo: 't', cita: 'c'.repeat(30) }] });
+  const makeFalso = () => ({ tipo: 'verificar' as const, resumen: null, posts: [{ id: POST, content: 'x', createdAt: '2026-11-27T00:00:00Z' }], afirmaciones: [verdict('falso')] });
+  const falsoResult = makeFalso();
+  const ask = async (api: ExploreEndpoint, body: object) => {
+    const { url } = await start(api);
+    return (await send(url, JSON.stringify({ pregunta: '¿Es verdad?', modo: 'verificar', ...body }))).text();
+  };
+  it('adds verificacion_id when notes remember a post verification, bound to the authenticated subject', async () => {
+    const remember = vi.fn().mockReturnValue('11111111-2222-4333-8444-555555555555');
+    const api = { ...endpoint(), verify: vi.fn().mockImplementation(async () => makeFalso()), notes: { remember } };
+    const stream = await ask(api, { post_id: POST });
+    expect(stream).toContain('"verificacion_id":"11111111-2222-4333-8444-555555555555"');
+    expect(remember).toHaveBeenCalledWith('trusted-user', POST, falsoResult.afirmaciones);
+    expect(remember.mock.invocationCallOrder[0]).toBeGreaterThan(api.authenticate.mock.invocationCallOrder[1]!);
+  });
+  it('keeps verificacion_id out of the result handed to observability and completed', async () => {
+    const remember = vi.fn().mockReturnValue('11111111-2222-4333-8444-555555555555');
+    const completed = vi.fn();
+    const api = { ...endpoint(), verify: vi.fn().mockImplementation(async () => makeFalso()), notes: { remember }, completed };
+    const counter = { add: vi.fn() };
+    const histogram = { record: vi.fn() };
+    const metrics = { verdicts: counter, invalid: counter, requests: counter, http: counter, duration: histogram, httpDuration: histogram, toolsPerRequest: histogram };
+    const telemetry = { assistant: { model: 'm', capture: false, metrics }, logger: { write: vi.fn() } };
+    const app = createApp({ port: 3000, version: 'test' }, api, telemetry as never); active.push(app);
+    app.server.listen(0, '127.0.0.1'); await once(app.server, 'listening');
+    const url = `http://127.0.0.1:${(app.server.address() as AddressInfo).port}`;
+    const stream = await (await send(url, JSON.stringify({ pregunta: '¿Es verdad?', modo: 'verificar', post_id: POST }))).text();
+    expect(stream).toContain('"verificacion_id":"11111111-2222-4333-8444-555555555555"');
+    expect(completed).toHaveBeenCalledTimes(1);
+    expect(completed.mock.calls[0]![1]).not.toHaveProperty('verificacion_id');
+  });
+  it('omits verificacion_id without post_id, when remember declines, when the post was not read, and when notes are off', async () => {
+    const remember = vi.fn().mockReturnValue(undefined);
+    let api: ExploreEndpoint & { verify: ReturnType<typeof vi.fn> } = { ...endpoint(), verify: vi.fn().mockImplementation(async () => makeFalso()), notes: { remember } };
+    expect(await ask(api, {})).not.toContain('verificacion_id');
+    expect(remember).not.toHaveBeenCalled();
+    expect(await ask(api, { post_id: POST })).not.toContain('verificacion_id');
+    expect(remember).toHaveBeenCalledTimes(1);
+    remember.mockClear();
+    api = { ...endpoint(), verify: vi.fn().mockImplementation(async () => ({ ...makeFalso(), posts: [] })), notes: { remember: remember.mockReturnValue('id') } };
+    expect(await ask(api, { post_id: POST })).not.toContain('verificacion_id');
+    expect(remember).not.toHaveBeenCalled();
+    api = { ...endpoint(), verify: vi.fn().mockImplementation(async () => makeFalso()) };
+    expect(await ask(api, { post_id: POST })).not.toContain('verificacion_id');
+  });
+  it('never remembers an explorar result', async () => {
+    const remember = vi.fn().mockReturnValue('id');
+    const api = { ...endpoint(), verify: vi.fn(), notes: { remember } };
+    const { url } = await start(api);
+    const stream = await (await send(url, JSON.stringify({ pregunta: 'hola', post_id: POST }))).text();
+    expect(stream).toContain('event: resultado');
+    expect(remember).not.toHaveBeenCalled();
+    expect(stream).not.toContain('verificacion_id');
+  });
+  it('a false claim only in the pregunta yields no verificacion_id', async () => {
+    const result = { ...makeFalso(), afirmaciones: [verdict('verdadero')] };
+    const api = { ...endpoint(), verify: vi.fn().mockResolvedValue(result), notes: createVerificationStore() };
+    expect(await ask(api, { post_id: POST })).not.toContain('verificacion_id');
   });
   it('keeps explorar as the default even when verify is available', async () => {
     const api = { ...endpoint(), verify: vi.fn() };

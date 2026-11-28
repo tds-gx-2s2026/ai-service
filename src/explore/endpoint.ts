@@ -3,6 +3,7 @@ import { trace } from '@opentelemetry/api';
 import type { FeedbackEndpoint } from './feedback.js';
 import { randomUUID } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import type { VerificationStore } from '../notes/verification-store.js';
 import type { createVerifier } from '../verify/orchestrator.js';
 import { bounded, type createExplorer } from './agent.js';
 import { record } from './http.js';
@@ -14,11 +15,13 @@ export interface ExploreEndpoint {
   explore: ReturnType<typeof createExplorer>;
   /** Modo Verificar (#285). Sin él, `modo: "verificar"` responde 404 antes de abrir el stream. */
   verify?: ReturnType<typeof createVerifier>;
+  /** Notas de contexto (#285): recuerda las afirmaciones falsas de un post verificado. */
+  notes?: Pick<VerificationStore, 'remember'>;
   /** Feedback 👍/👎 (udesa-x#323). Con Langfuse configurado, `fin` lleva el `consulta_id` para votar. */
   feedback?: FeedbackEndpoint;
 }
 export type Mode = 'explorar' | 'verificar';
-async function body(req: IncomingMessage, signal: AbortSignal): Promise<unknown> {
+export async function readBody(req: IncomingMessage, signal: AbortSignal, maxBytes = 16_384): Promise<unknown> {
   if (!/^application\/json(?:\s*;|$)/i.test(req.headers['content-type'] ?? '')) throw new ServiceError(415, 'json_required');
   return new Promise((resolve, reject) => {
     let size = 0;
@@ -28,7 +31,7 @@ async function body(req: IncomingMessage, signal: AbortSignal): Promise<unknown>
     const abort = () => fail(signal.reason);
     const data = (chunk: Buffer) => {
       size += chunk.length;
-      if (size > 16_384) fail(new ServiceError(413, 'body_too_large'));
+      if (size > maxBytes) fail(new ServiceError(413, 'body_too_large'));
       else chunks.push(chunk);
     };
     const end = () => {
@@ -42,6 +45,8 @@ async function body(req: IncomingMessage, signal: AbortSignal): Promise<unknown>
     if (signal.aborted) abort();
   });
 }
+export const duplicatedAuthorization = (req: IncomingMessage) =>
+  req.rawHeaders.filter((_, i) => i % 2 === 0 && req.rawHeaders[i]!.toLowerCase() === 'authorization').length > 1;
 export function parseQuestion(value: unknown): { pregunta: string; postId?: string; modo: Mode } {
   if (!record(value) || Object.keys(value).some((key) => !['pregunta', 'post_id', 'modo'].includes(key)) ||
       typeof value.pregunta !== 'string' || value.pregunta.trim().length < 2 || value.pregunta.length > 2000 ||
@@ -67,12 +72,10 @@ export async function handleExplore(req: IncomingMessage, res: ServerResponse, e
     if (!res.destroyed && !res.writableEnded) res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
   };
   try {
-    if (req.rawHeaders.filter((_, i) => i % 2 === 0 && req.rawHeaders[i]!.toLowerCase() === 'authorization').length > 1) {
-      throw new ServiceError(401, 'invalid_token');
-    }
+    if (duplicatedAuthorization(req)) throw new ServiceError(401, 'invalid_token');
     // Validate JWT via Identity before body processing, model access or SSE headers.
     const subject = await bounded(endpoint.authenticate(req.headers.authorization, signal), signal);
-    const input = parseQuestion(await body(req, signal));
+    const input = parseQuestion(await readBody(req, signal));
     await observeAssistant(observer, input.modo, input.pregunta, signal, async () => {
       const verify = endpoint.verify;
       if (input.modo === 'verificar' && !verify) throw new ServiceError(404, 'verify_disabled');
@@ -91,7 +94,13 @@ export async function handleExplore(req: IncomingMessage, res: ServerResponse, e
       const currentSubject = await bounded(endpoint.authenticate(req.headers.authorization, signal), signal);
       signal.throwIfAborted();
       if (currentSubject !== subject) throw new ServiceError(401, 'invalid_token');
-      emit('resultado', result);
+      let verificacionId: string | undefined;
+      if (result.tipo === 'verificar' && input.postId && endpoint.notes && result.posts.some((p) => p.id === input.postId)) {
+        const id = endpoint.notes.remember(subject, input.postId, result.afirmaciones);
+        if (id) verificacionId = id;
+      }
+      // The id travels only in the emitted event: observability and completed see the original result.
+      emit('resultado', verificacionId ? { ...result, verificacion_id: verificacionId } : result);
       // Sólo con trace real y Langfuse: si no, el voto no tendría a qué asociarse y la app no muestra los botones.
       const consultaId = endpoint.feedback?.submit
         ? endpoint.feedback.signer.sign(trace.getActiveSpan()?.spanContext().traceId ?? '', input.modo, subject)

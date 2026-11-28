@@ -17,6 +17,7 @@ Keep all tools read-only. The service must never publish a post or a reply.
 
 Explorar allows 4 model calls per request including retries, 3 tools per model round and 45 seconds overall. See `LIMITS` in `src/explore/agent.ts`.
 Verificar allows up to 3 claims and 40 seconds per request. Each worker has 25 seconds, 4 model calls, 2 tools per round, 2 searches and 2 page reads.
+Notas allows 2 model calls without tools, 25 seconds per draft (28 s per request), one draft and at most 3 attempts per verification. The only write ai-service makes is creating a draft through post-service's internal drafts route.
 Agree on limit changes with the team before editing them. Keep the code, tests and mode documentation in sync.
 
 ## Testing

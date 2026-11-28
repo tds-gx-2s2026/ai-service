@@ -89,6 +89,21 @@ describe('infrastructure HTTP surface', () => {
     await expect(shutdown(server, trackedDrain)).resolves.toBeUndefined();
     expect(drainCalls).toBe(1);
   });
+  it('answers the early notes errors as JSON', async () => {
+    const off = createApp({ port: 3000, version: 'abc123' }); active.push(off);
+    off.server.listen(0, '127.0.0.1'); await once(off.server, 'listening');
+    const disabled = await fetch(`http://127.0.0.1:${(off.server.address() as AddressInfo).port}/ai/notes/draft`, { method: 'POST' });
+    expect(disabled.status).toBe(404);
+    expect(disabled.headers.get('content-type')).toContain('application/json');
+    expect(await disabled.json()).toEqual({ error: 'notes_disabled' });
+    const on = createApp({ port: 3000, version: 'abc123' }, undefined, undefined, { authenticate: async () => 'u', draft: async () => { throw new Error('x'); } } as never); active.push(on);
+    on.server.listen(0, '127.0.0.1'); await once(on.server, 'listening');
+    on.drain();
+    const draining = await fetch(`http://127.0.0.1:${(on.server.address() as AddressInfo).port}/ai/notes/draft`, { method: 'POST' });
+    expect(draining.status).toBe(503);
+    expect(draining.headers.get('content-type')).toContain('application/json');
+    expect(await draining.json()).toEqual({ error: 'post_unavailable' });
+  });
   it('does not cut socket A final event when socket B finishes during drain', async () => {
     const resolvers = new Map<string, (value: ExploreOutput) => void>();
     const app = createApp(

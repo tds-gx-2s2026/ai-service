@@ -5,6 +5,7 @@ import type { Socket } from 'node:net';
 import type { Config } from './config.js';
 import { ServiceError } from './explore/types.js';
 import { handleExplore, type ExploreEndpoint } from './explore/endpoint.js';
+import { handleNoteDraft, type NotesEndpoint } from './notes/endpoint.js';
 import { handleFeedback } from './explore/feedback.js';
 
 const abortByServer = new WeakMap<Server, () => void>();
@@ -13,7 +14,7 @@ const shutdownByServer = new WeakMap<Server, Promise<void>>();
 const pendingBySocket = new WeakMap<Socket, number>();
 
 // The assistant remains private/disabled until its dependencies are configured.
-export function createApp(config: Config, endpoint?: ExploreEndpoint, telemetry?: Telemetry): { server: Server; drain: () => void } {
+export function createApp(config: Config, endpoint?: ExploreEndpoint, telemetry?: Telemetry, notes?: NotesEndpoint): { server: Server; drain: () => void } {
   let ready = true;
   const draining = new AbortController();
   const handle: RequestListener = (req, res) => {
@@ -51,6 +52,14 @@ export function createApp(config: Config, endpoint?: ExploreEndpoint, telemetry?
       void handleExplore(req, res, endpoint, draining.signal, telemetry?.assistant);
       return;
     }
+    // Notas de contexto (#285): sólo la ruta exacta; apagada responde notes_disabled sin llamar a Identity.
+    if (path === '/ai/notes/draft') {
+      if (!notes) { res.writeHead(404); res.end(JSON.stringify({ error: 'notes_disabled' })); return; }
+      if (req.method !== 'POST') { res.writeHead(405, { Allow: 'POST' }); res.end(JSON.stringify({ error: 'method_not_allowed' })); return; }
+      if (!ready) { res.writeHead(503); res.end(JSON.stringify({ error: 'post_unavailable' })); return; }
+      void handleNoteDraft(req, res, notes, draining.signal);
+      return;
+    }
     if (req.method !== 'GET' && req.method !== 'HEAD') {
       res.writeHead(405, { Allow: 'GET, HEAD' });
       res.end(JSON.stringify({ error: 'method_not_allowed' }));
@@ -67,7 +76,7 @@ export function createApp(config: Config, endpoint?: ExploreEndpoint, telemetry?
       status: healthy ? 'ok' : 'draining',
       service: 'ai-service',
       version: config.version,
-      capabilities: endpoint ? (endpoint.verify ? ['explorar', 'verificar'] : ['explorar']) : [],
+      capabilities: [...(endpoint ? (endpoint.verify ? ['explorar', 'verificar'] : ['explorar']) : []), ...(notes ? ['notas'] : [])],
     }));
   };
   const server = createServer((req, res) => {

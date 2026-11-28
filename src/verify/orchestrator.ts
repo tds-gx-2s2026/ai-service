@@ -22,6 +22,7 @@ export interface VerifyOutput {
   posts: SourcePost[];
   afirmaciones: ClaimVerdict[];
   aviso?: string;
+  verificacion_id?: string;
 }
 
 export type ClaimExtractor = (input: string, signal: AbortSignal) => Promise<string>;
@@ -92,7 +93,7 @@ export function createVerifier(deps: {
 
     // 2. Extraer afirmaciones (sin red, sin herramientas). Un reintento ante throttling o salida inválida.
     progress({ fase: 'pensando' });
-    const input = JSON.stringify({ pregunta, ...(post ? { post: post.content } : {}) });
+    const input = JSON.stringify(post ? { post: post.content } : { pregunta });
     let claims: string[] | null = null;
     for (let attempt = 0; attempt < 2 && claims === null; attempt++) {
       try {
