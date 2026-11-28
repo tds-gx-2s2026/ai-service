@@ -126,6 +126,20 @@ describe('Verificar deployment wiring', () => {
     const script = readFileSync('scripts/smoke-verify.mjs', 'utf8');
     expect(script).toMatch(/rechazos: events\.slice\(evFrom\)\.filter\(\(e\) => e\.event === 'validation'\)/);
   });
+  it('ships an opt-in notes smoke that never reaches post-service', () => {
+    const workflow = parse(readFileSync('.github/workflows/deploy.yml', 'utf8'));
+    const steps = workflow.jobs.deploy.steps as { name?: string; run?: string; if?: string }[];
+    expect(workflow.on.workflow_dispatch.inputs.notes_smoke.default).toBe(false);
+    const smoke = steps.find((s) => s.name?.startsWith('Verify Notas'))!;
+    expect(smoke.if).toBe("github.event_name == 'workflow_dispatch' && inputs.notes_smoke && env.IS_ROLLBACK != 'true'");
+    expect(smoke.run).toContain('RUN_NOTES_SMOKE=true node scripts/smoke-notes.mjs');
+    const docker = readFileSync('Dockerfile', 'utf8');
+    expect(docker).toContain('COPY --chown=node:node scripts/smoke-notes.mjs');
+    expect(docker).not.toMatch(/RUN.*smoke-notes/);
+    const script = readFileSync('scripts/smoke-notes.mjs', 'utf8');
+    expect(script).not.toMatch(/post-drafts|fetch\(|\/internal\/|CONTEXT_NOTES_API_KEY|publish/);
+    expect(script).toContain("RUN_NOTES_SMOKE !== 'true'");
+  });
 });
 
 describe('Verificar evals live run', () => {

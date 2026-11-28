@@ -111,10 +111,18 @@ caracteres permitidos `A-Za-z0-9._~+/=-`, máximo 512 (generar con `openssl rand
 sincroniza el Secret desde un archivo temporal (nunca por argumentos ni ConfigMap). Rotarla requiere
 actualizar ambos repos y reiniciar el pod (`kubectl rollout restart deployment/ai-service -n tds-group-2`).
 
+## Prueba con Haiku real
+
+Antes de activar, correr a mano el workflow de deploy con `notes_smoke: true` (con `AI_NOTES_ENABLED`
+todavía en `false`). El smoke verifica un post sintético con Haiku y Tavily reales, redacta el borrador y
+comprueba texto, fuentes y versión del prompt. No llama a post-service ni publica nada: el borrador queda en
+memoria. Imprime una línea JSON (`passed`, `veredictos`, `texto`, `caracteres`, `fuentes`, `rechazos`, uso de
+tokens) y falla con código 1 si no pasa. Activar sólo si pasa.
+
 Orden de activación:
 
 1. post-service: `CONTEXT_NOTES_ENABLED`.
-2. Este repo: el secret `CONTEXT_NOTES_API_KEY` y el smoke (Tarea 10).
+2. Este repo: el secret `CONTEXT_NOTES_API_KEY` y el smoke (`notes_smoke`).
 3. Este repo: `AI_NOTES_ENABLED=true`.
 4. Gateway.
 5. App.

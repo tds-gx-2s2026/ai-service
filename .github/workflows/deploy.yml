@@ -20,6 +20,11 @@ on:
         type: boolean
         required: false
         default: false
+      notes_smoke:
+        description: Run a paid Notas check (Haiku + Tavily) on a synthetic post, without post-service or publishing
+        type: boolean
+        required: false
+        default: false
 permissions:
   contents: read
   actions: read
@@ -188,6 +193,11 @@ jobs:
         run: |
           timeout 150s kubectl exec deployment/ai-service -n "$NAMESPACE" -- \
             env RUN_VERIFY_SMOKE=true node scripts/smoke-verify.mjs
+      - name: Verify Notas (Haiku + Tavily) without publishing
+        if: github.event_name == 'workflow_dispatch' && inputs.notes_smoke && env.IS_ROLLBACK != 'true'
+        run: |
+          timeout 150s kubectl exec deployment/ai-service -n "$NAMESPACE" -- \
+            env RUN_NOTES_SMOKE=true node scripts/smoke-notes.mjs
       - name: Limpiar el Secret renderizado
         if: always()
         run: rm -f "$RUNNER_TEMP/ai-obs-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}.yaml"

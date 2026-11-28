@@ -790,7 +790,7 @@ it('syncs the context notes key Secret from a file before applying, and requires
 
 **Interfaces:**
 - Consumes (from `dist/`): `createClaimExtractor`, `createVerifyBedrockModel` (`verify/bedrock.js`); `createVerifier`; `createVerifyWorker`; `createTavilySearch`; `createVerificationStore`; `createNoteModel`; `createNoteService`; `checkNoteText`.
-- Produces: a stdout JSON line `{ passed, mode: 'synthetic-post-real-bedrock-real-search-no-publish', veredictos, texto, caracteres, fuentes, rechazos, modelCalls, inputTokens, outputTokens, borrador: { postId, promptVersion, sources } }`. Exit code 1 if it does not pass.
+- Produces: a stdout JSON line `{ passed, mode: 'synthetic-post-real-bedrock-real-search-draft-only', veredictos, texto, caracteres, fuentes, rechazos, modelCalls, inputTokens, outputTokens, borrador: { postId, promptVersion, sources } }`. Exit code 1 if it does not pass.
 
 - [ ] **Step 1: Write the failing test.** Add `it('ships an opt-in notes smoke that never reaches post-service', …)` to `test/deployment.test.ts`.
 
