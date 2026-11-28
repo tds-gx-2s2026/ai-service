@@ -43,7 +43,7 @@ const SAFE_ERRORS = new Set([...RETRYABLE, 'AccessDeniedException', 'ValidationE
  * La explicación la escribe un modelo que leyó páginas no confiables y se muestra tal cual al usuario:
  * no puede llevar destinos ni contactos (URLs, dominios sueltos, mails, teléfonos) ni markdown de links.
  */
-const UNSAFE_PROSE = [
+export const UNSAFE_PROSE: readonly [RegExp, RegExp, RegExp, RegExp] = [
   /\b(?:https?|ftp|file|javascript|data|mailto|tel):/i,
   /\]\s*\(/,
   /\b[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}\b/i,
